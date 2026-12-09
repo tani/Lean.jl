@@ -3,18 +3,17 @@
 # checking process starts with native code instead of compiling on demand.
 
 const WORKLOAD_DIR = joinpath(dirname(@__DIR__), "test", "fixtures")
-const WORKLOAD =
-    joinpath.(
-        WORKLOAD_DIR,
-        (
-            "indexed-alias.ndjson",
-            "list-rules.ndjson",
-            "mutual-tree.ndjson",
-            "nat-add-ble.ndjson",
-            "param-tree.ndjson",
-            "quot-lift-reduction.ndjson",
-        ),
-    )
+const WORKLOAD = joinpath.(
+    WORKLOAD_DIR,
+    (
+        "indexed-alias.ndjson",
+        "list-rules.ndjson",
+        "mutual-tree.ndjson",
+        "nat-add-ble.ndjson",
+        "param-tree.ndjson",
+        "quot-lift-reduction.ndjson",
+    ),
+)
 foreach(include_dependency, WORKLOAD)
 include_dependency(joinpath(@__DIR__, "primitive_signatures.toml"))
 

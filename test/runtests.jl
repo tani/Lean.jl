@@ -169,7 +169,7 @@ end
         return exporttext(x)
     end
     tail = "αz𝄞y"
-    for pad in (2^20 - 50):(2^20 - 20)
+    for pad in (2 ^ 20 - 50):(2 ^ 20 - 20)
         text = longname(pad, tail)
         @test verdict(text) == 0
     end

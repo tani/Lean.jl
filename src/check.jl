@@ -25,7 +25,9 @@ is read from its current position and left open.
 
 Invalid or unsupported exports throw a [`Verdict`](@ref).
 """
-check(io::IO) = onlargestack(() -> checkstream(io))
+function check(io::IO)
+    return onlargestack(() -> checkstream(io))
+end
 
 function check(path::AbstractString)
     return open(check, path)

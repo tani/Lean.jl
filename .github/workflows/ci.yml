@@ -33,5 +33,7 @@ jobs:
         run: nix develop --command julia --startup-file=no --project=tools -e 'using Pkg; Pkg.instantiate()'
       - name: Format check
         run: nix develop --command julia --startup-file=no --project=tools tools/format.jl --check
+      - name: JETLS check
+        run: nix develop --command julia --startup-file=no --project=tools tools/jetls.jl
       - name: Test
         run: nix develop --command julia --startup-file=no --project=. -e 'using Pkg; Pkg.test()'

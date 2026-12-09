@@ -35,7 +35,7 @@ function jsonspace!(c)
 end
 
 function jsonerror(c, message)
-    throw(ArgumentError("JSON byte $(c.i): $message"))
+    return throw(ArgumentError("JSON byte $(c.i): $message"))
 end
 
 function jsonexpect!(c, token)
