@@ -232,7 +232,7 @@ function fingerprintbindingfields(c::FingerprintContext, n)
     if n.tag == NatLit
         return (globalref(c, first(e.nat)), e.literals[n.a])
     end
-    throw(UnmatchedPrimitive())
+    return throw(UnmatchedPrimitive())
 end
 
 function fingerprintexpr(c::FingerprintContext, id)::String

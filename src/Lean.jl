@@ -21,10 +21,10 @@ function Base.showerror(io::IO, err::Verdict)
     return print(io, err.message)
 end
 function reject(message)
-    throw(Verdict(1, message))
+    return throw(Verdict(1, message))
 end
 function decline(message)
-    throw(Verdict(2, message))
+    return throw(Verdict(2, message))
 end
 
 include("cycleinline.jl")
