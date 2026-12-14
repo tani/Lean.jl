@@ -37,3 +37,15 @@ jobs:
         run: nix develop --command julia --startup-file=no --project=tools tools/jetls.jl
       - name: Test
         run: nix develop --command julia --startup-file=no --project=. -e 'using Pkg; Pkg.test()'
+      - name: Test Lake integration with Lean 4.36.0
+        run: |
+          nix develop --command elan toolchain install leanprover/lean4:v4.36.0
+          nix develop --command env ELAN_TOOLCHAIN=leanprover/lean4:v4.36.0 julia --startup-file=no --project=. test/lake.jl
+      - name: Test embedded frontend with Lean 4.36.0
+        run: |
+          nix develop --command env ELAN_TOOLCHAIN=leanprover/lean4:v4.36.0 \
+            julia --startup-file=no --threads=4 --project=. test/frontend.jl
+      - name: Test fresh library checks with Lean 4.36.0
+        run: |
+          nix develop --command env ELAN_TOOLCHAIN=leanprover/lean4:v4.36.0 \
+            julia --startup-file=no --project=. test/checkbuild.jl
