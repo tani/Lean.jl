@@ -19,6 +19,7 @@ const COMMIT_GRANULE = 1 << 21
     const MAP_RESERVE = Sys.islinux() ? Cint(0x4022) : Cint(0x1002)
 end
 const MADV_POPULATE_WRITE = Cint(23)
+const MADV_DONTNEED = Cint(4)
 
 # One reserved range. The array that owns it starts at `base`; `usable` bytes
 # are readable and writable and `dirty` bytes may hold nonzero data. Ranges
@@ -179,6 +180,18 @@ function scratchcopy(scratch::Space, old::Memory{T})::Memory{T} where {T}
     scratch.dirty = max(scratch.dirty, sizeof(old))
     staged = unsafe_wrap(Memory{T}, Ptr{T}(scratch.base), length(old); own = false)
     return copyto!(staged, 1, old, 1, length(old))
+end
+
+# Return a scratch space's pages to the system once its copy is consumed. The
+# range stays usable; on Linux it reads as zero afterwards.
+function release!(scratch::Space)
+    @static if Sys.islinux()
+        if scratch.dirty > 0
+            ccall(:madvise, Cint, (Ptr{Cvoid}, Csize_t, Cint), scratch.base, scratch.usable, MADV_DONTNEED)
+            scratch.dirty = 0
+        end
+    end
+    return nothing
 end
 
 # The entries to reinsert and a vacant table of `n` slots for them. A large

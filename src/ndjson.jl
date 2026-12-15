@@ -53,8 +53,8 @@ end
 
 # Count applications of a prefix, saturating at two. Only shared prefixes merit a separate judgment.
 @inline function recordprefix!(e, f, n)
-    if n.tag == App && n.uses < 2
-        @inbounds e.nodes[f] = Node(App, n.flags, n.uses + UInt16(1), n.a, n.b, n.c)
+    if n.tag == App && usecount(n) < 2
+        @inbounds e.nodes[f] = Node(App, n.flags, n.packed + UInt16(1), n.a, n.b, n.c)
     end
     return nothing
 end
@@ -71,17 +71,15 @@ function applicationnode(e::ExportEnv, fn, arg)
 end
 
 function applicationfacts!(e::ExportEnv, fn, arg)
-    f, a = e.facts[fn], e.facts[arg]
+    f, a = exprfacts(e, fn), exprfacts(e, arg)
     support = max(f.support, a.support)
     mask = f.mask | a.mask
     dependent = f.leveldependent | a.leveldependent
-    facts = ExprFacts(mask, support, dependent)
-    push!(e.facts, facts)
-    return facts
+    return pushfacts!(e, ExprFacts(mask, support, dependent))
 end
 
 function binderfacts(e::ExportEnv, n)
-    domain, body = e.facts[n.a], e.facts[n.b]
+    domain, body = exprfacts(e, n.a), exprfacts(e, n.b)
     return ExprFacts(
         domain.mask | underbinder(body),
         max(domain.support, body.support - Int32(1)),
@@ -90,7 +88,7 @@ function binderfacts(e::ExportEnv, n)
 end
 
 function letfacts(e::ExportEnv, n)
-    ty, value, body = e.facts[n.a], e.facts[n.b], e.facts[n.c]
+    ty, value, body = exprfacts(e, n.a), exprfacts(e, n.b), exprfacts(e, n.c)
     return ExprFacts(
         ty.mask | value.mask | underbinder(body),
         max(ty.support, value.support, body.support - Int32(1)),
@@ -113,7 +111,7 @@ function leaffacts(e::ExportEnv, n)
     bits = UInt64(0)
     dependent = false
     if n.tag in (Proj, Annot)
-        child = e.facts[n.tag == Proj ? n.c : n.a]
+        child = exprfacts(e, n.tag == Proj ? n.c : n.a)
         depth, bits, dependent = child.support, child.mask, child.leveldependent
     elseif n.tag == Bound
         depth = n.a + Int32(1)
@@ -132,8 +130,7 @@ function addnode!(e::ExportEnv, id, n)
         appendid!(e.nodes, e.termids, id, withflags(applicationnode(e, n.a, n.b), facts))
         return
     end
-    facts = nodefacts(e, n)
-    push!(e.facts, facts)
+    facts = pushfacts!(e, nodefacts(e, n))
     return appendid!(e.nodes, e.termids, id, withflags(n, facts))
 end
 function decodeconst(e::ExportEnv, d)
@@ -369,7 +366,7 @@ function reserveexpressions!(e::ExportEnv, size::Integer, io::IO)
     cap = io isa IOStream ? 1 << 27 : 1 << 23
     hint = clamp(size ÷ 56, 0, cap)
     sizehint!(e.nodes, hint)
-    return sizehint!(e.facts, hint)
+    return sizehint!(e.masks, hint)
 end
 
 function exportsize(io::IO)

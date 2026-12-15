@@ -184,42 +184,46 @@ function ctorfield(e::ExportEnv, name::Int32, index::Int32, v::Value)::Value
 end
 
 @inline function pushenv(e::ExportEnv, env::Env, v::Value)::Env
-    key = nodeword(ordinal(v), ordinal(env))
-    known, slot = pairlookup(e.tables.envs, key)
+    known, slot = envlookup(e.tables.envs, e.store.envs, v, env)
     if !(iszero(known))
         return Env(known)
     end
-    return newenv(e, env, v, key, slot)
+    return newenv(e, env, v, slot)
 end
-@inline function newenv(e::ExportEnv, env::Env, v::Value, key::UInt64, slot::Int)::Env
+@inline function newenv(e::ExportEnv, env::Env, v::Value, slot::Int)::Env
     tail = isempty(env) ? EMPTY_ENV_REC : envrec(e, env)
     sizeopen = tail.sizeopen + Int32(1)
     if sizeopen >= 0 && isopen(e, v)
         (sizeopen |= typemin(Int32))
     end
     node = newenv!(e, EnvRec(v, env, tail.tail, sizeopen))
-    if pairinsert!(e.tables.envs, key, slot, word(node) % UInt32)
-        growtable!(e, Val(:envs))
+    if envinsert!(e.tables.envs, slot, word(node) % UInt32)
+        growenvtable!(e)
     end
     return node
+end
+@noinline function growenvtable!(e::ExportEnv)
+    grow!(e.tables.envs, e.rehash, e.store.envs)
+    return release!(e.rehash)
 end
 # Keep only the slots expression `id` reads, so closures that agree on them
 # share one environment. Unread slots below the deepest read hold UNUSED.
 function trim(e::ExportEnv, env::Env, id::Int32)::Env
-    f = @inbounds e.facts[id]
-    if f.support == 0
+    support = nodesupport(@inbounds e.nodes[id])
+    if support == 0
         return EMPTY
     end
     if isempty(env)
         reject("free de Bruijn index")
     end
-    if f.support > 64
+    if support > 64
         return env
     end
-    if completemask(f.mask) && envsize(e, env) == f.support
+    mask = @inbounds e.masks[id]
+    if completemask(mask) && envsize(e, env) == support
         return env
     end
-    return trimmed(e, env, f.mask)
+    return trimmed(e, env, mask)
 end
 # A complete mask is one run of ones starting at slot zero, including all 64 bits.
 completemask(mask::UInt64)::Bool = iszero(mask & (mask + UInt64(1)))
@@ -288,7 +292,7 @@ function evalkey(n::Node, id::Int32, env::Env, sub::Int32)
 end
 @cycleinline function closure(e::ExportEnv, n::Node, env::Env, sub::Int32, pi::Bool)::Value
     dom = pi ? @evaluate(e, n.a, env, sub) : delayed(e, n.a, env, sub)
-    parent = (pi && (@inbounds e.facts[n.b]).support <= 1) ? EMPTY : env
+    parent = (pi && nodesupport(@inbounds e.nodes[n.b]) <= 1) ? EMPTY : env
     return mkbinder(e, pi, false, n.b, dom, parent, sub)
 end
 
@@ -862,5 +866,5 @@ end
         end
         @inbounds t.slots[i] = s
     end
-    return
+    return release!(e.rehash)
 end

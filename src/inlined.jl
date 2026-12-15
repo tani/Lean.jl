@@ -4,6 +4,13 @@
 
 @cycleinline force(e::ExportEnv, v::Value)::Value = isdelayed(e, v) ? forcedelayed(e, v) : v
 
+# Whether two environments agree on every slot that expression `id`, with node `n`, reads.
+@inline function readsagree(e::ExportEnv, previous::Env, env::Env, id::Int32, n::Node)::Bool
+    if nodesupport(n) <= 64
+        return agree(e, previous, env, @inbounds e.masks[id])
+    end
+    return deepagree(e, previous, env, id, exprfacts(e, id))
+end
 @inline function evalopenagrees(e::ExportEnv, id::Int32, env::Env, key::UInt64, h::UInt64, last::UInt64)::Bool
     if iszero(last)
         return false
@@ -12,8 +19,7 @@
     if previous == env
         return true
     end
-    f = @inbounds e.facts[id]
-    if f.support <= 64 ? agree(e, previous, env, f.mask) : deepagree(e, previous, env, id, f)
+    if readsagree(e, previous, env, id, @inbounds e.nodes[id])
         scopeput!(table(e, Val(:agrees)), key, h, UInt64(word(env)) << 32 | (last & 0xffffffff))
         return true
     end
@@ -57,7 +63,7 @@ end
 # Saturation on that boundary can only cause extra environment comparisons.
 const DEPENDENCY_DEPTH_LIMIT = 256
 function dependencywindow(e::ExportEnv, id::Int32, base::Int, depth::Int)::UInt64
-    f = @inbounds e.facts[id]
+    f = exprfacts(e, id)
     if base >= f.support
         return UInt64(0)
     end

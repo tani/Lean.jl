@@ -3,7 +3,9 @@
 struct Node
     tag::TermTag
     flags::UInt8
-    uses::UInt16  # Number of function-position references, saturated at two.
+    # Low two bits: function-position references, saturated at two. High
+    # fourteen bits: the expression's support, saturated at `SUPPORT_SATURATED`.
+    packed::UInt16
     a::Int32
     b::Int32
     c::Int32
@@ -18,9 +20,10 @@ function Node(tag, a, b, c)
     return Node(tag, 0x00, a, b, c)
 end
 
-# Keep the facts used together during checking in one 16-byte record.
-# Bit i of `mask` records whether de Bruijn index i occurs; `support` is one
-# more than the largest index that occurs, so zero means closed.
+# The facts used together during checking. Bit i of `mask` records whether
+# de Bruijn index i occurs; `support` is one more than the largest index that
+# occurs, so zero means closed. The export stores only the mask per
+# expression; the node holds the support and level dependence, see `exprfacts`.
 struct ExprFacts
     mask::UInt64
     support::Int32
@@ -38,8 +41,20 @@ end
 function nodeflags(f::ExprFacts)
     return (f.support == 0 ? CLOSED : 0x00) | (f.leveldependent ? LEVELDEP : 0x00) | (isodd(f.mask) ? READSZERO : 0x00)
 end
+const SUPPORT_SATURATED = 0x3fff
+function packedsupport(support::Integer)::UInt16
+    return UInt16(min(support, SUPPORT_SATURATED)) << 2
+end
+function usecount(n::Node)
+    return n.packed & 0x0003
+end
+# The support, exact below `SUPPORT_SATURATED`; comparisons with constants up
+# to that bound need no further lookup.
+function nodesupport(n::Node)::Int32
+    return n.packed >> 2
+end
 function withflags(n::Node, f::ExprFacts)
-    return Node(n.tag, n.flags | nodeflags(f), n.a, n.b, n.c)
+    return Node(n.tag, n.flags | nodeflags(f), n.packed | packedsupport(f.support), n.a, n.b, n.c)
 end
 function isclosed(n::Node)
     return !iszero(n.flags & CLOSED)
@@ -210,7 +225,7 @@ struct ValueTables
     agrees::ScopeWindow
     closures::ScopeWindow
     alpha::AlphaJudgmentCache
-    envs::PairMemo
+    envs::EnvTable
     trims::TrimWindow
     spines::SpineTable
     consts::Memo{ScopeSlot}
@@ -278,7 +293,7 @@ function evaltables(sizes)
         ScopeWindow(sizes.agrees),
         ScopeWindow(sizes.closures),
         AlphaJudgmentCache(),
-        PairMemo(sizes.envs),
+        EnvTable(sizes.envs),
         TrimWindow(sizes.trims),
         SpineTable(sizes.spines),
     )
@@ -480,7 +495,9 @@ Base.@kwdef mutable struct ExportEnv
     const nameids::ExportIDs = ExportIDs()
     const levelids::ExportIDs = ExportIDs()
     const termids::ExportIDs = ExportIDs()
-    const facts::Vector{ExprFacts} = ExprFacts[]
+    const masks::Vector{UInt64} = UInt64[]
+    # Supports of the rare expressions whose support saturates `Node.packed`.
+    const widesupports::Dict{Int32, Int32} = Dict{Int32, Int32}()
     const nodes::Vector{Node} = Node[]
     const alphacache::AlphaCache = AlphaCache()
     # Syntax-only dependency windows; independent of semantic store epochs.
@@ -551,6 +568,22 @@ Base.@kwdef mutable struct ExportEnv
     # Constants of unsafe or partial declarations, which no safe declaration may use.
     const unsafenames::Set{Int32} = Set{Int32}()
     deferred::String = ""
+end
+
+@inline function exprfacts(e::ExportEnv, id::Integer)::ExprFacts
+    n = @inbounds e.nodes[id]
+    packed = n.packed >> 2
+    support = packed == SUPPORT_SATURATED ? widesupport(e, id) : Int32(packed)
+    return ExprFacts(@inbounds(e.masks[id]), support, leveldependent(n))
+end
+@noinline widesupport(e::ExportEnv, id::Integer)::Int32 = e.widesupports[Int32(id)]
+# Record the facts of the next expression; its node must carry them in `withflags`.
+function pushfacts!(e::ExportEnv, f::ExprFacts)
+    push!(e.masks, f.mask)
+    if f.support >= SUPPORT_SATURATED
+        e.widesupports[Int32(length(e.masks))] = f.support
+    end
+    return f
 end
 
 function declparams(e::ExportEnv, d::Declaration)

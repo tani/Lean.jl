@@ -158,7 +158,7 @@ end
         pushstack!(e, Val(:exprstack), n.b)
         id = n.a
         n = @inbounds e.nodes[id]
-        if n.uses >= 2 && shortspinelength(n) < SPINE_LIMIT
+        if usecount(n) >= 2 && shortspinelength(n) < SPINE_LIMIT
             break
         end
     end
@@ -235,8 +235,7 @@ function inferopen(e::ExportEnv, id::Int32, n::Node, env::Env, sub::Int32, check
         if previous == env
             return Value(last % UInt32)
         end
-        f = @inbounds e.facts[id]
-        if f.support <= 64 ? agree(e, previous, env, f.mask) : deepagree(e, previous, env, id, f)
+        if readsagree(e, previous, env, id, n)
             return Value(last % UInt32)
         end
     end
@@ -632,7 +631,7 @@ const BoundItem = Tuple{Int32, Int}
 # Whether `item` is the dependency itself; otherwise queue the children that may read it.
 function boundstep!(e::ExportEnv, todo::Vector{BoundItem}, seen::Set{BoundItem}, item::BoundItem)::Bool
     id, idx = item
-    f = e.facts[id]
+    f = exprfacts(e, id)
     if idx >= f.support
         return false
     end

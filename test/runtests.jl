@@ -1304,16 +1304,31 @@ end
     @test_throws K.Verdict K.consumeargs(e, pi, 2, 0, bad, K.IDSUB, true)
 end
 
+@testset "supports beyond the packed field stay exact" begin
+    e = K.ExportEnv()
+    deep = addnode!(e, K.Bound, 20_000)
+    near = addnode!(e, K.Bound, 3)
+    fn = addnode!(e, K.App, deep, near)
+    app = addnode!(e, K.App, fn, near)
+    lam = addnode!(e, K.Lam, near, app)
+    @test K.exprfacts(e, deep).support == 20_001
+    @test K.exprfacts(e, app).support == 20_001
+    @test K.exprfacts(e, lam).support == 20_000
+    @test K.exprfacts(e, near).support == 4
+    @test K.usecount(e.nodes[fn]) == 1
+    @test K.nodesupport(e.nodes[fn]) == K.SUPPORT_SATURATED
+end
+
 @testset "shared partial applications keep the suffix in source order" begin
     e = K.ExportEnv()
     head = addnode!(e, K.Bound, 0)
     x = addnode!(e, K.Bound, 1)
     prefix = addnode!(e, K.App, addnode!(e, K.App, head, x), head)
     a = addnode!(e, K.App, prefix, x)
-    @test e.nodes[prefix].uses == 1
+    @test K.usecount(e.nodes[prefix]) == 1
     b = addnode!(e, K.App, prefix, head)
     root = addnode!(e, K.App, a, head)
-    @test e.nodes[prefix].uses == 2
+    @test K.usecount(e.nodes[prefix]) == 2
     @test first(K.collectargs!(e, root)) == prefix
     @test e.exprstack[1] == head
     @test e.exprstack[2] == x
@@ -1958,7 +1973,7 @@ end
     end
     base = scope()
     different(i) = scope(Dict(i => K.mkvar(e, 1000 + i, sort)))
-    agrees(id, a, b) = K.deepagree(e, a, b, id, e.facts[id])
+    agrees(id, a, b) = K.deepagree(e, a, b, id, K.exprfacts(e, id))
 
     # The body is under one binder: its indices 64, 65, and 129 read
     # the surrounding environment's slots 63, 64, and 128.

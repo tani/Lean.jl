@@ -275,8 +275,7 @@ function alignedsupport(e::ExportEnv, a::Rec, b::Rec)::Bool
     if a.a == b.a
         return true
     end
-    fa, fb = (@inbounds e.facts[a.a]), (@inbounds e.facts[b.a])
-    return max(fa.support, fb.support) > 16
+    return max(nodesupport(@inbounds e.nodes[a.a]), nodesupport(@inbounds e.nodes[b.a])) > 16
 end
 function alignedshapes(e::ExportEnv, a::Rec, b::Rec)::Bool
     p, q = alphashapes(e, a.a, b.a)
@@ -672,7 +671,7 @@ function unreadargs(e::ExportEnv, name::Int32, d::Declaration, count::Int)::UInt
         return UInt64(0)
     end
     id, bound = leadinglambdas(e, d.body, min(count, IRRELEVANT_LIMIT))
-    f = e.facts[id]
+    f = exprfacts(e, id)
     if f.support > 64
         return UInt64(0)
     end
@@ -705,7 +704,7 @@ function proofargs(e::ExportEnv, d::Declaration, count::Int)::Tuple{UInt64, Vect
         if propdomain(e, n.a, doms)
             (skip |= UInt64(1) << i)
         end
-        push!(reads, bitreverse(e.facts[n.a].mask) >> (64 - i))
+        push!(reads, bitreverse(e.masks[n.a]) >> (64 - i))
         push!(doms, n.a)
         id = n.b
     end

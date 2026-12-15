@@ -212,7 +212,7 @@ end
     if (e.tables === e.scratch || e.nomemo)
         return newvalue!(e, r)
     end
-    if (@inbounds e.facts[r.a].support) == 0
+    if isclosed(@inbounds e.nodes[r.a])
         return newvalue!(e, r)
     end
     shape = get(e.alphacache.nodes, r.a, nothing)
@@ -302,8 +302,7 @@ end
 # ordered captures decide whether the previous judgment can be reused.
 function alphalookup(e::ExportEnv, id::Int32, env::Env, sub::Int32, mode)
     emptykey = AlphaJudgmentKey(0, 0, 0)
-    support = @inbounds e.facts[id].support
-    if (e.nomemo || e.tables === e.scratch || support == 0)
+    if (e.nomemo || e.tables === e.scratch || isclosed(@inbounds e.nodes[id]))
         return NONE, emptykey, 0
     end
     shape = alphashape!(e, id)

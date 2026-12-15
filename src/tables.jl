@@ -171,65 +171,61 @@ function grow!(m::Memo{S}, scratch::Space) where {S}
     return nothing
 end
 
-# Exact memo for two handles packed into one word. The epoch makes a clear
-# of even a large table constant time without changing any live key.
-struct PairSlot
-    key::UInt64
-    val::UInt32
-    epoch::UInt32
-end
-mutable struct PairMemo
-    slots::Memory{PairSlot}
-    epoch::UInt32
+# Interned environments by head value and tail. A slot holds only the
+# environment handle, zero when vacant; a probe compares the stored record.
+mutable struct EnvTable
+    slots::Memory{UInt32}
     count::Int
     const space::Space
 end
-function PairMemo(n::Int)
-    return PairMemo(zeromemory(PairSlot, n), UInt32(1), 0, Space())
+function EnvTable(n::Int)
+    return EnvTable(zeromemory(UInt32, n), 0, Space())
 end
-function Base.length(m::PairMemo)
+function Base.length(m::EnvTable)
     return m.count
 end
-function clear!(m::PairMemo)
-    m.epoch += UInt32(1)
-    if iszero(m.epoch)
-        zerofill!(m.slots)
-        m.epoch = UInt32(1)
+function clear!(m::EnvTable)
+    if m.count == 0
+        return
     end
+    zerofill!(m.slots)
     m.count = 0
     return nothing
 end
-# Return the existing payload or zero and the slot where the key belongs.
-function pairlookup(m::PairMemo, key::UInt64)::Tuple{UInt32, Int}
-    slots, epoch = m.slots, m.epoch
+envhash(head::Value, tail::Env)::UInt64 = mix(UInt64(0xffffffff), word(head) << 32 | word(tail))
+# Return the interned environment or zero, and the slot where it belongs.
+function envlookup(m::EnvTable, envs::Memory{EnvRec}, head::Value, tail::Env)::Tuple{UInt32, Int}
+    slots = m.slots
     mask = length(slots) - 1
-    i = (mix(UInt64(0xffffffff), key) & mask) % Int + 1
+    i = (envhash(head, tail) & mask) % Int + 1
     return @inbounds while true
         x = slots[i]
-        if x.epoch != epoch
-            return UInt32(0), i
+        if iszero(x)
+            return x, i
         end
-        if x.key == key
-            return x.val, i
+        r = envs[x]
+        if r.head == head && r.tail == tail
+            return x, i
         end
         i = (i & mask) + 1
     end
 end
-# The supplied slot must still be vacant in the current epoch.
-function pairinsert!(m::PairMemo, key::UInt64, slot::Int, val::UInt32)::Bool
-    @inbounds m.slots[slot] = PairSlot(key, val, m.epoch)
+# The supplied slot must still be vacant.
+function envinsert!(m::EnvTable, slot::Int, env::UInt32)::Bool
+    @inbounds m.slots[slot] = env
     m.count += 1
     return 2m.count > length(m.slots)
 end
-function grow!(m::PairMemo, scratch::Space)
+function grow!(m::EnvTable, scratch::Space, envs::Memory{EnvRec})
     old, m.slots = regrown(m.space, scratch, m.slots, grownsize(length(m.slots)))
     mask = length(m.slots) - 1
     for x in old
-        if !(x.epoch == m.epoch)
+        if iszero(x)
             continue
         end
-        i = (mix(UInt64(0xffffffff), x.key) & mask) % Int + 1
-        while (@inbounds m.slots[i]).epoch == m.epoch
+        r = @inbounds envs[x]
+        i = (envhash(r.head, r.tail) & mask) % Int + 1
+        while !iszero(@inbounds m.slots[i])
             i = (i & mask) + 1
         end
         @inbounds m.slots[i] = x
@@ -243,9 +239,9 @@ end
 function table(e, ::Val{F}) where {F}
     return getfield(e.tables, F)
 end
-@noinline growtable!(e, t::Val) = grow!(table(e, t), e.rehash)
+@noinline growtable!(e, t::Val) = (grow!(table(e, t), e.rehash); release!(e.rehash))
 # Grow the checker's own memo named by `t`.
-@noinline growfield!(e, ::Val{F}) where {F} = grow!(getfield(e, F), e.rehash)
+@noinline growfield!(e, ::Val{F}) where {F} = (grow!(getfield(e, F), e.rehash); release!(e.rehash))
 getvalue(e, t::Val, k::Union{Key, UInt64}, h::UInt64)::Value = Value(memoget(table(e, t), k, h) % Int32)
 function putvalue!(e, t::Val, k::Key, h::UInt64, v::Value)::Value
     if memoput!(table(e, t), k, h, word(v) % UInt32)

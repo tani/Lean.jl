@@ -283,16 +283,24 @@ end
     f, a = Int32(fn + 1), Int32(arg + 1)
     @inbounds begin
         fnode, anode = e.nodes[f], e.nodes[a]
-        ff, af = e.facts[f], e.facts[a]
+        push!(e.masks, e.masks[f] | e.masks[a])
     end
     recordprefix!(e, f, fnode)
-    facts = ExprFacts(ff.mask | af.mask, max(ff.support, af.support), ff.leveldependent | af.leveldependent)
+    # Saturated supports order after every exact one, so packed fields combine directly.
+    support = max(fnode.packed, anode.packed) & ~UInt16(0x0003)
+    if support == packedsupport(SUPPORT_SATURATED)
+        widenapplication!(e, f, a)
+    end
     spine = min(shortspinelength(fnode) + 0x01, SPINE_LIMIT)
     closed = fnode.flags & anode.flags & CLOSED
     depends = (fnode.flags | anode.flags) & (LEVELDEP | READSZERO)
     bound = anode.tag == Bound ? anode.a + Int32(1) : Int32(0)
-    push!(e.facts, facts)
-    push!(e.nodes, Node(App, (spine << 3) | closed | depends, f, a, bound))
+    push!(e.nodes, Node(App, (spine << 3) | closed | depends, support, f, a, bound))
+    return nothing
+end
+# Record the exact support of the application just appended when it saturates.
+@noinline function widenapplication!(e::ExportEnv, f::Int32, a::Int32)
+    e.widesupports[Int32(length(e.masks))] = max(exprfacts(e, f).support, exprfacts(e, a).support)
     return nothing
 end
 @inline function trydenseapp!(e::ExportEnv, base::Ptr{UInt8}, start::Int, fn::Int, arg::Int)::Int
@@ -383,10 +391,10 @@ function pushbinder!(e::ExportEnv, tag::TermTag, id::Int, name::Int, type::Int, 
         return sparsebinder!(e, tag, id, name, type, body)
     end
     dom, bod = Int32(type + 1), Int32(body + 1)
-    d, b = e.facts[dom], e.facts[bod]
+    d, b = exprfacts(e, dom), exprfacts(e, bod)
     facts =
         ExprFacts(d.mask | underbinder(b), max(d.support, b.support - Int32(1)), d.leveldependent | b.leveldependent)
-    push!(e.facts, facts)
+    pushfacts!(e, facts)
     push!(e.nodes, withflags(Node(tag, dom, bod), facts))
     return true
 end
