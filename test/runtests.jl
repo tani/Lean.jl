@@ -1897,6 +1897,15 @@ end
     @test K.irrelevantargs(e, applyall(e, c, args...)) == 0b011
 end
 
+# Generated from TheoremBody.lean with Lean 4.34.1: leanexport TheoremBody -- unfolds.
+@testset "the body of a theorem unfolds, that of an opaque constant does not" begin
+    text = read(joinpath(@__DIR__, "fixtures", "regression-theorem-body.ndjson"), String)
+    @test verdict(text) == 0
+    row = "{\"thm\":{\"all\":[56],"
+    @test count(row, text) == 1
+    @test verdict(replace(text, row => "{\"opaque\":{\"all\":[56],\"isUnsafe\":false,")) == 1
+end
+
 # Generated from ForwardedMatcher.lean with Lean 4.36.0:
 # leanexport ForwardedMatcher -- forwardedMatcher forwardedPolymorphic.
 # The polymorphic wrapper forwards both fields in reverse order and applies
