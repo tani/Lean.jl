@@ -166,12 +166,12 @@ end
     return newvalue!(e, r, sub)
 end
 # Interned values outnumber the other handles, so their table steps by eight and then goes straight to a
-# size that a store within the budget leaves sparse: short probes save more than the smaller table would.
+# size that a store within the budget rarely outgrows.
 function internedsize(n::Int)::Int
     if n < 1 << 24
         return min(1 << 26, 8n)
     end
-    return n < 1 << 26 ? 1 << 28 : 2n
+    return max(1 << 27, 2n)
 end
 function growinterned!(e)
     old = e.interned

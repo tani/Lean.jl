@@ -9,7 +9,7 @@ struct CopySlot
     tag::UInt32
 end
 # The table of first copies grows with the export up to this size, then forgets entries on collisions.
-const COPY_SLOTS = 1 << 22
+const COPY_SLOTS = 1 << 25
 
 # Shuffle controls that pack chosen words of a 16-byte block: entry `16c + m` moves the words in the
 # bits of `m`, in order, to the places from `c` on and clears the rest. Entry `m` of the table after
