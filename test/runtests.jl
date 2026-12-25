@@ -2056,6 +2056,81 @@ end
     @test_throws K.Verdict K.infer(e, app, K.Scope(K.EMPTY, K.IDSUB), false)
 end
 
+@testset "copies beyond the captured mask" begin
+    e = skipenv()
+    prop = addnode!(e, K.SortTerm, K.ZERO)
+    sort = K.mksort(e, K.ZERO)
+    node(tag, parts...) = (id = addnode!(e, tag, parts...); K.addcopies!(e); id)
+    # `fun y => f y a`, with `f` and `a` at the given slots, and with its operands exchanged.
+    function lambda(f, a; tag = K.Lam, flip = false)
+        y, a = node(K.Bound, 0), node(K.Bound, a + 1)
+        left, right = flip ? (a, y) : (y, a)
+        return node(tag, prop, node(K.App, node(K.App, node(K.Bound, f + 1), left), right))
+    end
+    near, far = lambda(3, 5), lambda(70, 90)
+    first(id) = K.farcopy!(e, id).first
+    @test (K.hasranks(e, near) && !K.hasranks(e, far))
+    e.farwait = 1
+    @test !K.needsfar!(e, far)
+    e.expensive = true
+    @test [K.needsfar!(e, id) for id in (far, far, near)] == [false, true, false]
+    @test K.farcopy!(e, far).slots == [70, 90]
+    @test first(near) == first(far) == first(lambda(64, 200))
+    for other in (lambda(90, 70), lambda(70, 70), lambda(70, 90; tag = K.Pi), lambda(70, 90; flip = true))
+        @test first(other) != first(far)
+    end
+    # A term without far variables that contains one.
+    closed = far
+    for _ in 0:90
+        closed = node(K.Lam, prop, closed)
+    end
+    @test (K.isclosed(e.nodes[closed]) && !K.hasranks(e, closed))
+
+    values = [K.mkvar(e, i, sort) for i in 0:130]
+    scope(slots) = foldr((v, env) -> K.pushenv(e, env, v), values[slots .+ 1]; init = K.EMPTY)
+    plain, moved = scope(collect(0:130)), scope([1:130; 0])
+    app(f, a) = node(K.App, node(K.Bound, f), node(K.Bound, a))
+    expected = K.applyval(e, values[71], values[91])
+    @test K.evaluate(e, app(70, 90), plain, K.IDSUB) == expected
+    @test K.evaluate(e, app(69, 89), moved, K.IDSUB) == expected
+    @test K.evaluate(e, app(70, 90), moved, K.IDSUB) == K.applyval(e, values[72], values[92])
+    @test K.evaluate(e, app(90, 70), plain, K.IDSUB) == K.applyval(e, values[91], values[71])
+end
+
+@testset "copies of let terms" begin
+    e = skipenv()
+    prop = addnode!(e, K.SortTerm, K.ZERO)
+    # `let y : Prop := x; body`, where `body` has one more variable than its scope.
+    function letterm(value, body)
+        K.addnode!(e, length(e.nodes), K.Node(K.LetTerm, prop, value, body))
+        K.addcopies!(e)
+        return K.firstcopy(e, Int32(length(e.nodes)))
+    end
+    bound(i) = addnode!(e, K.Bound, i)
+    app(f, a) = addnode!(e, K.App, bound(f), bound(a))
+    first = letterm(bound(1), app(0, 2))
+    @test letterm(bound(4), app(0, 5)) == first
+    @test letterm(bound(4), app(5, 0)) != first
+    @test letterm(bound(4), app(0, 6)) != first
+    @test letterm(prop, app(0, 2)) != first
+end
+
+# `Q -> P` by the identity. `let y : F := P; Q` and `let x : Prop := Q; P` have the same parts if an entry for
+# the first two operands of a `let` can be taken for one of a whole `let`.
+@testset "let terms with exchanged parts are not copies" begin
+    x = Export()
+    p, q, t = (name!(x, s) for s in ("P", "Q", "T"))
+    prop = esort!(x, 0)
+    axiom!(x, p, prop)
+    axiom!(x, q, prop)
+    P, Q = econst!(x, p), econst!(x, q)
+    F = elet!(x, prop, Q, prop)
+    M = elet!(x, F, P, Q)
+    N = elet!(x, prop, Q, P)
+    thm!(x, t, epi!(x, M, N), elam!(x, M, ebvar!(x, 0)))
+    @test verdict(x) == 1
+end
+
 # Lean 4.36.0: leanexport IrrelevantArgs -- Kirr Firr Girr mkBoxed keepTrue applyTo twice
 # Equal heads whose arguments differ only in proofs or in positions the body never reads are equal.
 # `build` returns a type and two values of it; the verdict says whether one may stand for the other.

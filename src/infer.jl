@@ -214,8 +214,27 @@ end
     recordwide!(e, key, hint, id, env, v)
     return v
 end
+@noinline function inferfar(e::ExportEnv, id::Int32, n::Node, env::Env, sub::Int32, check::Bool)::Value
+    first, scope = farscope!(e, id, env)
+    if !check && checkedserves(n, sub)
+        known = recallfar(e, first, infermode(e, n, IDSUB, true), scope)
+        if !isnone(known)
+            return known
+        end
+    end
+    mode = infermode(e, n, sub, check)
+    known = recallfar(e, first, mode, scope)
+    if isnone(known)
+        known = @inferstep(e, id, env, sub, check)
+        recordfar!(e, first, mode, scope, known)
+    end
+    return known
+end
 @noinline function inferwide(e::ExportEnv, id::Int32, env::Env, sub::Int32, check::Bool)::Value
     n = termnode(e, id)
+    if needsfar!(e, id)
+        return inferfar(e, id, n, env, sub, check)
+    end
     hint = widehintof(e, id, env)
     if !check && checkedserves(n, sub)
         known = recallwide(e, evalkey(e, id, infermode(e, n, IDSUB, true)), hint, id, env)

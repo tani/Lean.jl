@@ -343,6 +343,12 @@ function growlists!(t::ListTable, lists::Vector{Vector{Int32}})
     return t.slots = slots
 end
 
+# The first copy of a node, and the node's loose variables in order.
+struct FarCopy
+    first::Int32
+    slots::Vector{Int32}
+end
+
 Base.@kwdef mutable struct ExportEnv
     renovation::Bool = false
     const nameids::ExportIDs = ExportIDs()
@@ -357,6 +363,10 @@ Base.@kwdef mutable struct ExportEnv
     const maskptr::Ptr{UInt64} = masks.ptr
     const repptr::Ptr{UInt32} = reps.ptr
     copies::Table{CopySlot} = Table{CopySlot}(1 << 12)
+    # The copies found by `farcopy!`: by node and by shape, and which nodes do not need them.
+    const farcopies::Dict{Int32, FarCopy} = Dict{Int32, FarCopy}()
+    const farshapes::Dict{Vector{Int32}, Int32} = Dict{Vector{Int32}, Int32}()
+    const hasranks::Dict{Int32, Bool} = Dict{Int32, Bool}()
     const packs::Ptr{UInt8} = pointer(PACKS)
     # Supports of the rare expressions whose support saturates `Node.packed`.
     const widesupports::Dict{Int32, Int32} = Dict{Int32, Int32}()
@@ -444,6 +454,8 @@ Base.@kwdef mutable struct ExportEnv
     fuel::Int = 0
     # Set once a declaration has used up its first steps.
     expensive::Bool = false
+    # Wide lookups left before an expensive declaration uses `farcopy!`.
+    farwait::Int = 0
     itehead::Int32 = 0
     probefuel::Int = -1
     # A second congruence probe may compare projection wrappers before their arguments.

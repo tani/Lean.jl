@@ -7,6 +7,8 @@
 # depends on the declared universe parameters, whose list takes the place of the substitution.
 const INFERRED = Int32(1) << 29
 const CHECKED = Int32(1) << 30
+# Marks the entries of terms that `farcopy!` compares. Their scopes hold only the values read.
+const FAR = typemin(Int32)
 @inline copykey(q::UInt32, mode::Int32)::UInt64 = UInt64(q) | UInt64(mode % UInt32) << 32
 @inline evalkey(e::ExportEnv, id::Int32, mode::Int32)::UInt64 = copykey(firstcopy(e, id), mode)
 
@@ -64,6 +66,13 @@ end
         OpenSlot(key, word(env) | UInt64(id % UInt32) << 32, hint, word(v))
     )
     return nothing
+end
+
+@inline function recallfar(e::ExportEnv, first::Int32, mode::Int32, scope::Env)::Value
+    return recallwide(e, copykey(first % UInt32, mode | FAR), word(scope), first, scope)
+end
+@inline function recordfar!(e::ExportEnv, first::Int32, mode::Int32, scope::Env, v::Value)
+    return recordwide!(e, copykey(first % UInt32, mode | FAR), word(scope), first, scope, v)
 end
 
 # The value of an expression whose variables stand for `lo` and `hi`; `q` is its first copy.

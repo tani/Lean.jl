@@ -411,7 +411,19 @@ end
     recordwide!(e, key, hint, id, env, v)
     return v
 end
+@noinline function evalfar(e::ExportEnv, id::Int32, env::Env, sub::Int32)::Value
+    first, scope = farscope!(e, id, env)
+    known = recallfar(e, first, sub, scope)
+    if isnone(known)
+        known = @evalstep(e, id, env, sub)
+        recordfar!(e, first, sub, scope, known)
+    end
+    return known
+end
 @noinline function evalwide(e::ExportEnv, id::Int32, env::Env, sub::Int32)::Value
+    if needsfar!(e, id)
+        return evalfar(e, id, env, sub)
+    end
     key = evalkey(e, id, sub)
     hint = widehintof(e, id, env)
     known = recallwide(e, key, hint, id, env)

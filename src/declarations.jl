@@ -41,6 +41,7 @@ function startdeclaration!(e::ExportEnv)
     end
     e.fuel = FIRST_STEPS
     e.expensive = false
+    e.farwait = FAR_WAIT
     e.itehead = 0
     e.probefuel = -1
     e.depth = 0

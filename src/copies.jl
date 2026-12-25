@@ -44,6 +44,13 @@ end
     end
     return nothing
 end
+# A `let` has three operands. The first two stand as the first node known with both of them.
+# That entry cannot be taken for one of a whole `let`: an operand's part has the `WIDE` bit or ranks, and
+# the bare number of a node has neither.
+function letparts!(e::ExportEnv, id::Int32, n::Node, m::UInt64)::NTuple{2, UInt64}
+    first = findcopy!(e.copies, id, n.tag, operandpart(e, n.a, m), operandpart(e, n.b, m))
+    return UInt64(first), operandpart(e, n.c, m << 1 | 1)
+end
 @inline copyslot(t::Table{CopySlot}, tag::UInt32, a::UInt64, b::UInt64) = slotat(t, mix(mix(UInt64(tag), a), b))
 # The first copy of node `id`, which is recorded as one if there is none yet. An entry lost to a
 # collision only makes a later copy count as a first one.
@@ -66,7 +73,7 @@ end
     if !exactmask(n) || c > RANKED_LIMIT
         return id % UInt32 | WIDE
     end
-    parts = copyparts(e, n, m)
+    parts = n.tag == LetTerm ? letparts!(e, id, n, m) : copyparts(e, n, m)
     if isnothing(parts)
         return c > 4 ? id % UInt32 | WIDE : id % UInt32
     end
@@ -74,7 +81,7 @@ end
 end
 # A closed node is a copy of a closed node with the same first-copy operands: it has no loose variables.
 @inline function closedrepresentative(e::ExportEnv, id::Int32, n::Node)::UInt32
-    parts = copyparts(e, n, UInt64(0))
+    parts = n.tag == LetTerm ? letparts!(e, id, n, UInt64(0)) : copyparts(e, n, UInt64(0))
     if isnothing(parts)
         return id % UInt32 | WIDE
     end
@@ -106,6 +113,75 @@ end
         unsafe_store!(e.repptr, representative!(e, i % Int32), i)
     end
     return nothing
+end
+
+# Copies that `e.reps` misses, because a node in the term reads variables beyond the mask or too many
+# to rank. Finding them takes longer, so only expensive declarations do, one node at a time.
+
+# Wide lookups that an expensive declaration does before it looks for these copies. Most finish sooner,
+# and looking costs them more than it saves.
+const FAR_WAIT = 1_000_000
+@inline function needsfar!(e::ExportEnv, id::Int32)::Bool
+    if !e.expensive
+        return false
+    elseif e.farwait > 0
+        e.farwait -= 1
+        return false
+    end
+    return !hasranks(e, id)
+end
+# Whether `e.reps` compares all of a term.
+hasranks(e::ExportEnv, id::Int32)::Bool = get!(() -> newhasranks(e, id), e.hasranks, id)
+function newhasranks(e::ExportEnv, id::Int32)::Bool
+    n = termnode(e, id)
+    if !(isclosed(n) || exactmask(n) && count_ones(nodemask(e, id)) <= RANKED_LIMIT)
+        return false
+    end
+    return all(part -> hasranks(e, part[1]), operands(n))
+end
+# The operands of a node, each with whether it is under the node's binder.
+function operands(n::Node)
+    if n.tag == App
+        return ((n.a, false), (n.b, false))
+    elseif n.tag == Lam || n.tag == Pi
+        return ((n.a, false), (n.b, true))
+    elseif n.tag == LetTerm
+        return ((n.a, false), (n.b, false), (n.c, true))
+    elseif n.tag == Proj
+        return ((n.c, false),)
+    end
+    return n.tag == Annot ? ((n.a, false),) : ()
+end
+function farcopy!(e::ExportEnv, id::Int32)::FarCopy
+    n = termnode(e, id)
+    if isclosed(n)
+        return FarCopy(firstcopy(e, id) % Int32, Int32[])
+    elseif n.tag == Bound
+        return FarCopy(Int32(0), Int32[n.a])
+    end
+    return get!(() -> newfarcopy!(e, id, n), e.farcopies, id)
+end
+# A shape names the first copy of each operand, and which of the node's variables the operand reads.
+function newfarcopy!(e::ExportEnv, id::Int32, n::Node)::FarCopy
+    parts = [(farcopy!(e, child), binder) for (child, binder) in operands(n)]
+    slots = sort!(unique!(Int32[i - binder for (part, binder) in parts for i in part.slots if i >= binder]))
+    shape = n.tag == Proj ? Int32[Int32(n.tag), n.a, n.b] : Int32[Int32(n.tag)]
+    for (part, binder) in parts
+        push!(shape, part.first, length(part.slots))
+        # Rank zero is the binder's own variable.
+        append!(shape, (i < binder ? 0 : searchsortedfirst(slots, i - binder) for i in part.slots))
+    end
+    return FarCopy(get!(e.farshapes, shape, id), slots)
+end
+# The first copy of `id`, and a scope with only the values that `id` reads in `env`. Both are exact,
+# so two terms with the same pair have the same value.
+function farscope!(e::ExportEnv, id::Int32, env::Env)::Tuple{Int32, Env}
+    copy = farcopy!(e, id)
+    scope = EMPTY
+    for i in Iterators.reverse(copy.slots)
+        scope = pushenv(e, scope, envget(e, env, i))
+    end
+    return copy.first, scope
 end
 
 @inline function packwords(near::Ptr{UInt8}, control::Ptr{UInt8})
