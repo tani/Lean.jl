@@ -444,6 +444,8 @@ Base.@kwdef mutable struct ExportEnv
     # Set once a declaration has used up its first steps.
     expensive::Bool = false
     itehead::Int32 = 0
+    # Instance probes are skipped unless this is positive, see `iteinstanceprobe`.
+    itecredit::Int = 0
     probefuel::Int = -1
     # A second congruence probe may compare projection wrappers before their arguments.
     projectionretry::Bool = false
