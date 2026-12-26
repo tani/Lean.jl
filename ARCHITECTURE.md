@@ -63,7 +63,7 @@ See [environment.jl](src/environment.jl) for the store layout and [declarations.
 
 ## 5. External Integrations / APIs
 
-- **Input:** Lean's `leanexport` produces NDJSON; the [README](README.md) specifies Lean 4.36.0 and format 3.1.0 for its quick start.
+- **Input:** Lean's `leanexport` produces NDJSON; the [README](README.md) specifies Lean 4.38.0-rc1 and format 3.2.0 for its quick start.
 - **Julia API:** `Lean.check(path)` or `Lean.check(io)` returns the number of checked declaration groups. A supplied stream is read from its current position and left open. `Lean.Verdict` carries code `1` for rejection or `2` for unsupported cases or resource limits; see [check.jl](src/check.jl).
 - **CLI:** `julia --project=. bin/check.jl [export.ndjson]` reads stdin when the path is omitted. Exit codes are `0` accepted, `1` rejected, `2` unsupported or resource-limited, and `3` internal error.
 - **Lean Kernel Arena:** [bench/arena.jl](bench/arena.jl) checks Arena good/bad NDJSON cases against expected verdicts. The [Arena submission](https://github.com/leanprover/lean-kernel-arena/pull/430) is linked from the README.

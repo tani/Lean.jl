@@ -163,7 +163,10 @@ function checkconstantfields!(e::ExportEnv, kind, data)
     ty = term(e, decltype(data))
     body = kind == "axiom" ? Int32(0) : term(e, declvalue(data))
     validateconstant!(e, kind, ty, body)
-    e.declarations[id] = Declaration(e.paramsid, ty, kind == "def" ? body : Int32(0), hintheight(data))
+    # The legacy kernel unfolds theorem bodies; the renovated kernel treats
+    # them as opaque. Both kernels still validate the proof before registration.
+    unfold = kind == "def" || (!e.renovation && kind == "thm")
+    e.declarations[id] = Declaration(e.paramsid, ty, unfold ? body : Int32(0), hintheight(data))
     if kind == "def"
         certifyop!(e, id)
     end

@@ -37,3 +37,5 @@ jobs:
         run: nix develop --command julia --startup-file=no --project=tools tools/jetls.jl
       - name: Test
         run: nix develop --command julia --startup-file=no --project=. -e 'using Pkg; Pkg.test()'
+      - name: Test against pinned Lean kernel
+        run: nix develop --command bash test/current-kernel.sh

@@ -30,3 +30,10 @@ The seven arena-verdicts/*.ndjson files are unmodified copies from the
 2026-12-23 public Arena suite (Lean 4.38.0-rc1, leanexport 3.2.0;
 archive SHA-256 6aa7aef680f2c6af77fe3f17ce542a0d7c3ee533d618563c40a10b4637713340).
 The same ARENA-LICENSE applies.
+
+LegacyIndexedElimination.lean and legacy-indexed-elimination.ndjson are
+unchanged copies of TheoremBody.lean and regression-theorem-body.ndjson
+from Lean.jl PR #29 (4ef556f6247fee6441be2bbed28892bd14583009), submitted
+by IanButterworth and generated with Lean 4.34.1 / leanexport 3.1.0.
+The legacy fixture is checked with the legacy semantics; the current-kernel
+test separately verifies that the original source is rejected by Lean 4.38.0-rc1.

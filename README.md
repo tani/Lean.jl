@@ -41,6 +41,26 @@ julia> Lean.check("Init.ndjson")
 The first import builds a package image with native code for common checking paths.
 Julia compiles any remaining specializations as needed.
 
+## Testing against the current Lean kernel
+
+`lean-toolchain` pins the same Lean version as the Arena Mathlib export.
+CI builds the source-backed regression cases with that toolchain, exports fresh
+NDJSON, and checks their verdicts with Lean.jl, including rejection tests for
+forbidden large elimination and projections.
+Theorem bodies unfold for format 3.1.0 (legacy kernel) but stay opaque for
+format 3.2.0 (renovated kernel); both validate theorem proofs. Run the same
+checks locally with:
+
+```sh
+nix develop --command bash test/current-kernel.sh
+```
+
+Historical NDJSON fixtures remain intentionally frozen to cover older export
+formats and precise malformed-record regressions; their provenance is recorded
+in `test/fixtures/ARENA-NOTICE`. They are not the current kernel reference.
+The old deep-projection source is explicitly checked for rejection by current
+Lean; the legacy export remains a separate regression.
+
 ## Replaying the Arena suite
 
 Download the current public suite into an empty directory and run both

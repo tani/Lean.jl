@@ -1023,6 +1023,29 @@ end
     @test verdict(join(swapped, "\n")) == 1
 end
 
+# A Lean 4.34.1 proof that needs delta reduction of a theorem.
+@testset "legacy theorem body reduction" begin
+    text = read(joinpath(@__DIR__, "fixtures", "legacy-indexed-elimination.ndjson"), String)
+    @test verdict(text) == 0
+    row = "{\"thm\":{\"all\":[56],"
+    @test count(row, text) == 1
+    @test verdict(replace(text, row => "{\"opaque\":{\"all\":[56],\"isUnsafe\":false,")) == 1
+end
+
+@testset "theorem transparency follows the export kernel" begin
+    x = Export()
+    P, h, t = (name!(x, s) for s in ("P", "h", "t"))
+    axiom!(x, P, esort!(x, 0))
+    Pc = econst!(x, P)
+    axiom!(x, h, Pc)
+    thm!(x, t, Pc, econst!(x, h))
+    for modern in (false, true)
+        text = replace(exporttext(x), "3.1.0" => (modern ? "3.2.0" : "3.1.0"))
+        e = K.readexport(K.checkgroup!, IOBuffer(text))
+        @test (e.declarations[K.name(e, t)].body == 0) == modern
+    end
+end
+
 @testset "theorem bodies are verified" begin
     x = Export()
     P, p, a, b = (name!(x, s) for s in ("P", "p", "a", "b"))
