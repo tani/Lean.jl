@@ -319,7 +319,7 @@ function jsonobject!(c, depth)
     if eat!(c, '}')
         return fields
     end
-    while true
+    return while true
         jsonmember!(c, fields, depth)
         if eat!(c, '}')
             return fields
@@ -327,7 +327,6 @@ function jsonobject!(c, depth)
         jsonexpect!(c, ',')
         jsonspace!(c)
     end
-    return
 end
 
 function jsonarray!(c, depth)
@@ -336,7 +335,7 @@ function jsonarray!(c, depth)
     if eat!(c, ']')
         return values
     end
-    while true
+    return while true
         push!(values, jsonvalue!(c, depth))
         jsonspace!(c)
         if eat!(c, ']')
@@ -344,7 +343,6 @@ function jsonarray!(c, depth)
         end
         jsonexpect!(c, ',')
     end
-    return
 end
 
 function jsonliteral!(c, byte)

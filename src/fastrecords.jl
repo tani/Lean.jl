@@ -654,7 +654,7 @@ end
 end
 
 function levellist!(e::ExportEnv, base::Ptr{UInt8}, p::Int, dense::Val)::Int
-    while true
+    return while true
         p = pushlevel!(e, base, p, dense)
         if !(p != 0)
             return 0
@@ -668,7 +668,6 @@ function levellist!(e::ExportEnv, base::Ptr{UInt8}, p::Int, dense::Val)::Int
         end
         p += 1
     end
-    return
 end
 
 @inline function constfields(e::ExportEnv, base::Ptr{UInt8}, p::Int)::NTuple{3, Int}
@@ -716,7 +715,7 @@ end
 # or -1 for escapes, invalid Unicode or control bytes.
 function textlength(base::Ptr{UInt8}, p::Int)::Int
     n = 0
-    while true
+    return while true
         special = specialbytes(load64(base + (p - 1 + n)))
         if special != 0
             i = n + (trailing_zeros(special) >> 3)
@@ -728,12 +727,11 @@ function textlength(base::Ptr{UInt8}, p::Int)::Int
         end
         n += 8
     end
-    return
 end
 # The prefix is ASCII. Validate the unescaped suffix within the input block.
 @noinline function utf8textlength(base::Ptr{UInt8}, p::Int, first::Int)::Int
     n = first
-    while true
+    return while true
         c = byteat(base, p + n)
         if c == 0x22
             bytes = unsafe_wrap(Vector{UInt8}, base + (p - 1 + first), n - first)
@@ -744,7 +742,6 @@ end
         end
         n += 1
     end
-    return
 end
 function pushname!(e::ExportEnv, id::Int, name::Int32)::Bool
     if !(e.nameids.firstgap == typemax(Int32) && id == length(e.names))

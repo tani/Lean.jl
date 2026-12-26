@@ -304,7 +304,7 @@ function internlist!(t::ListTable, lists::Vector{Vector{Int32}}, list::Union{Vec
     slots = t.slots
     mask = length(slots) - 1
     i = Int(listhash(list) & mask) + 1
-    while true
+    return while true
         id = @inbounds slots[i]
         if id == 0
             return newlist!(t, lists, list, i)
@@ -314,7 +314,6 @@ function internlist!(t::ListTable, lists::Vector{Vector{Int32}}, list::Union{Vec
         end
         i = (i & mask) + 1
     end
-    return
 end
 @noinline function newlist!(
         t::ListTable,

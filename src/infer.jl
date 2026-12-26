@@ -121,7 +121,6 @@ function followpis(e, p, n, x, i, base, env, sub, check)
         end
         n = body
     end
-    return
 end
 # Expose the domain and check one argument before choosing the Pi instantiation path.
 @cycleinline function preparearg(e, t, arg, env, sub, check)

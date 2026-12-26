@@ -359,7 +359,7 @@ end
 function importblocks!(f::F, e::ExportEnv, io::IO, line::Int) where {F}
     buf = Vector{UInt8}(undef, BLOCK + BLOCK_PAD)
     have = 0
-    while true
+    return while true
         growblock!(buf, have)
         got = fillblock!(io, buf, have)
         if got == 0
@@ -374,7 +374,6 @@ function importblocks!(f::F, e::ExportEnv, io::IO, line::Int) where {F}
         have = total - last
         shifttail!(buf, last, have)
     end
-    return
 end
 
 function readheader!(io::IO)

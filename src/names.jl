@@ -77,7 +77,7 @@ end
 function lookupslot(p::NamePool, tag::UInt32, k)::Tuple{Int, Int}
     mask = length(p.slots) - 1
     i = Int(tag) & mask
-    while true
+    return while true
         s = @inbounds p.slots[i + 1]
         if s == 0
             return (0, i + 1)
@@ -88,7 +88,6 @@ function lookupslot(p::NamePool, tag::UInt32, k)::Tuple{Int, Int}
         end
         i = (i + 1) & mask
     end
-    return
 end
 
 function rehash!(p::NamePool)

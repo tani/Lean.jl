@@ -134,7 +134,7 @@ end
 function expose(t, v, depth, projection = false)::Value
     e = t.a.e
     requireform(depth < 128)
-    while true
+    return while true
         tick!(e)
         h = headval(e, v)
         if isvar(e, v) || isnat(e, v)
@@ -149,7 +149,6 @@ function expose(t, v, depth, projection = false)::Value
             return v
         end
     end
-    return
 end
 
 # Use handle identity for the interned recursor, motive, branches and pair

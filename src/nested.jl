@@ -30,7 +30,7 @@ end
 # invalid.
 function recursiveleaf!(e::ExportEnv, ty::Value, ids, fresh)
     binders = Value[]
-    while true
+    return while true
         if ispi(e, ty)
             ty = openrecursivebinder!(e, ty, ids, fresh, binders)
         elseif nestedhead(e, ty, ids)
@@ -39,7 +39,6 @@ function recursiveleaf!(e::ExportEnv, ty::Value, ids, fresh)
             ty = whnfnested(e, ty, ids)
         end
     end
-    return
 end
 
 function openrecursivebinder!(e::ExportEnv, ty::Value, ids, fresh, binders)

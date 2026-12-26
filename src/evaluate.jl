@@ -581,7 +581,6 @@ spinetags(n::Int)::UInt32 = UInt32(KAPP) | (n % UInt32) << COUNT_SHIFT
         end
         i = (i + 1) & t.mask
     end
-    return
 end
 @inline function addspine!(e::ExportEnv, i::UInt64, h::UInt32, f::Value, n::Int, base::Int)::Value
     return addvalue!(e, i, h, Rec(spinetags(n), ordinal(f), base % Int32, h % Int32))
