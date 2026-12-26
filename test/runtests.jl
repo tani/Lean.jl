@@ -2221,7 +2221,8 @@ function costlyprojectionfield!(x, names, nat)
     return eapp!(x, rec, motive, enat!(x, 0), step, enat!(x, big(10)^30))
 end
 
-function accessorprojectioncase(wrong)
+# An accessor of the first field and two pairs, where comparing the second fields is costly.
+function accessorpair(wrong)
     lines = fixturelines("mutual-tree.ndjson")
     names = lines[2:end]
     x = Export(lines)
@@ -2236,14 +2237,37 @@ function accessorprojectioncase(wrong)
     costly = costlyprojectionfield!(x, names, nat)
     left = eapp!(x, mk, nat, nat, enat!(x, 4), wrong ? costly : enat!(x, 0))
     right = eapp!(x, mk, nat, nat, enat!(x, wrong ? 5 : 4), costly)
-    f = econst!(x, accessor)
+    return x, nat, prod, econst!(x, accessor), left, right
+end
+
+function accessorverdict(wrong)
+    x, nat, _, f, left, right = accessorpair(wrong)
     pairtheorem!(x, nat, eapp!(x, f, left), eapp!(x, f, right))
-    return expensiveverdict(x, count(startswith("{\"thm\""), lines))
+    return expensiveverdict(x, count(startswith("{\"thm\""), fixturelines("mutual-tree.ndjson")))
+end
+
+function identity!(x, name, type)
+    id = name!(x, name)
+    def!(x, id, epi!(x, type, type), elam!(x, type, ebvar!(x, 0)))
+    return econst!(x, id)
+end
+
+# The answer of an argument probe when the pairs are behind a definition. Comparing the pairs exhausts
+# its first attempt, and the second compares the selected fields first.
+function accessorprobe(wrong)
+    x, nat, prod, f, left, right = accessorpair(wrong)
+    g, pair = identity!(x, "projectionTestNat", nat), identity!(x, "projectionTestPair", prod)
+    ids = [eapp!(x, g, eapp!(x, f, eapp!(x, pair, side))) for side in (left, right)]
+    e = K.readexport(K.checkgroup!, IOBuffer(exporttext(x)))
+    K.startdeclaration!(e)
+    return K.probe(e, (K.evaluate(e, Int32(id + 1), K.EMPTY, K.IDSUB) for id in ids)...)
 end
 
 @testset "accessor projections ignore unrelated fields" begin
-    @test accessorprojectioncase(false) == 0
-    @test accessorprojectioncase(true) == 1
+    @test accessorverdict(false) == 0
+    @test accessorverdict(true) == 1
+    @test accessorprobe(false) == 1
+    @test accessorprobe(true) != 1
 end
 
 # Axioms `P : Prop` and `Q : Bool -> Prop`, with `Q` holding at both Booleans; the Boolean type

@@ -452,7 +452,7 @@ end
 
 # Only an exhausted argument probe gets a second chance with projection-first.
 function probe(e::ExportEnv, t::Value, s::Value)::Int
-    r = e.fuel <= 1 ? -1 : probeattemptbounded(e, t, s)
+    r = e.fuel <= 1 ? -1 : probeattemptbounded(e, t, s, PROBE_HIDDEN)
     if r >= 0 || e.fuel <= 1
         return r
     end
@@ -487,16 +487,17 @@ function probeskipped(e::ExportEnv, name::Int32)::Bool
 end
 
 # Return -1 on exhaustion; both attempts spend fuel from the enclosing check.
+# Comparing projections first needs a positive credit, so this attempt does not run hidden.
 function probeattempt(e::ExportEnv, t::Value, s::Value)::Int
     if e.fuel <= 1
         return -1
     end
-    return probeattemptbounded(e, t, s)
+    return probeattemptbounded(e, t, s, e.fuel)
 end
-function probeattemptbounded(e::ExportEnv, t::Value, s::Value)::Int
+function probeattemptbounded(e::ExportEnv, t::Value, s::Value, probecredit::Int)::Int
     outer, depth, credit = e.fuel, e.depth, e.probefuel
     budget = min(outer - 1, PROBE_BUDGET)
-    e.fuel, e.probefuel = budget, PROBE_HIDDEN
+    e.fuel, e.probefuel = budget, probecredit
     r = probecompare(e, t, s)
     e.fuel = outer - (budget - e.fuel)
     e.probefuel, e.depth = credit, depth
