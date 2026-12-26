@@ -12,10 +12,12 @@ macro boundedprobe(env, budget, credit, body)
         local outer, depth, savedcredit = probeenv.fuel, probeenv.depth, probeenv.probefuel
         local probebudget = $(esc(budget))
         local probecredit = $(esc(credit))
+        local marks = selectormarks(probeenv.selector)
         probeenv.fuel, probeenv.probefuel = probebudget, probecredit
         try
             $(esc(body))
         finally
+            truncate!(probeenv.selector, marks)
             probeenv.fuel = outer - (probebudget - probeenv.fuel)
             probeenv.probefuel, probeenv.depth = savedcredit, depth
         end
@@ -120,8 +122,7 @@ function reducequot(e::ExportEnv, v::Value, position::Int)::Value
     return n == position ? f : apply(e, f, after(arguments(e, v), position))
 end
 # The major premise of a recursor application, prepared for matching a rule.
-function iotamajor(e::ExportEnv, r::RecInfo, v::Value, major::Int)::Value
-    m = argument(e, v, major)
+function iotamajor(e::ExportEnv, r::RecInfo, m::Value)::Value
     if r.k && !isempty(r.rules)
         m = ctorwhenk(e, r, m)
     end
@@ -133,10 +134,9 @@ function iota(e::ExportEnv, c::Value, v::Value, r::RecInfo)::Value
     if !(nargs(e, v) >= major)
         return NONE
     end
-    m = iotamajor(e, r, v, major)
-    ctor = headval(e, m)
-    rule = isconst(e, ctor) ? get(r.rules, constname(e, ctor), nothing) : nothing
-    if isnothing(rule) || nargs(e, m) != rule.ctorparams + rule.nfields
+    m = iotamajor(e, r, argument(e, v, major))
+    rule = matchingrule(e, r, m)
+    if isnothing(rule)
         return NONE
     end
     rhs = rulevalue(e, c, rule)
@@ -144,6 +144,15 @@ function iota(e::ExportEnv, c::Value, v::Value, r::RecInfo)::Value
         return NONE
     end
     return applyrule(e, rhs, v, prefix, major, m, rule.nfields)
+end
+# The computation rule for the saturated constructor application `m`, if it is one.
+function matchingrule(e::ExportEnv, r::RecInfo, m::Value)::Union{Nothing, ComputationRule}
+    ctor = headval(e, m)
+    rule = isconst(e, ctor) ? get(r.rules, constname(e, ctor), nothing) : nothing
+    if isnothing(rule) || nargs(e, m) != rule.ctorparams + rule.nfields
+        return nothing
+    end
+    return rule
 end
 function applyrule(e::ExportEnv, rhs::Value, v::Value, prefix::Int, major::Int, m::Value, nfields::Int)::Value
     base = length(e.stack)
@@ -316,21 +325,30 @@ end
 function whnfloop(e::ExportEnv, t::Value, ::Val{stopsucc})::Value where {stopsucc}
     known = stepmemo(e, t)
     while isnone(known)
-        core = whnfcorestacked(e, t)
-        if stopsucc && issucc(e, core)
-            return core
+        next = e.expensive ? selectcase(e, t) : NONE
+        if isnone(next)
+            core = whnfcorestacked(e, t)
+            if stopsucc && issucc(e, core)
+                return core
+            end
+            next = stepcore(e, core)
+            if isnone(next)
+                return core
+            end
         end
-        n = reducenat(e, core)
-        if !(isnone(n))
-            return n
-        end
-        t = unfold(e, core)
-        if isnone(t)
-            return core
-        end
+        t = next
         known = stepmemo(e, t)
     end
     return known
+end
+# The next reduct of a value in core form, or NONE.
+function stepcore(e::ExportEnv, core::Value)::Value
+    n = reducenat(e, core)
+    if !(isnone(n))
+        return n
+    end
+    selected = e.expensive ? selectcase(e, core) : NONE
+    return isnone(selected) ? unfold(e, core) : selected
 end
 # Weak head normal form that stops at a successor application and leaves the
 # aliases it visited on `e.stack` for the caller to settle.

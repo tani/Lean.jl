@@ -34,7 +34,7 @@ The checker consumes records in order and checks declaration groups as they arri
 - **Import:** [ndjson.jl](src/ndjson.jl) reads buffered blocks and resolves export IDs; [fastrecords.jl](src/fastrecords.jl) handles compact records and [json_reader.jl](src/json_reader.jl) supports generic JSON decoding.
 - **Kernel state:** [environment.jl](src/environment.jl), [names.jl](src/names.jl), [levels.jl](src/levels.jl), [values.jl](src/values.jl), and [tables.jl](src/tables.jl) represent syntax, universes, declarations, semantic values, and lookup tables.
 - **Checking:** [check.jl](src/check.jl) drives groups; [declarations.jl](src/declarations.jl) checks declarations, with [inductive.jl](src/inductive.jl), [nested.jl](src/nested.jl), and [quotient.jl](src/quotient.jl) handling special groups. [infer.jl](src/infer.jl) implements type inference and checking.
-- **Normalization and equality:** [evaluate.jl](src/evaluate.jl) evaluates terms, [reduce.jl](src/reduce.jl) reduces semantic expressions, and [convert.jl](src/convert.jl) checks definitional equality. [numerals.jl](src/numerals.jl) and [primitive_signatures.jl](src/primitive_signatures.jl) support guarded primitive reductions.
+- **Normalization and equality:** [evaluate.jl](src/evaluate.jl) evaluates terms, [reduce.jl](src/reduce.jl) reduces semantic expressions, [caseselect.jl](src/caseselect.jl) selects matcher branches without building the others, and [convert.jl](src/convert.jl) checks definitional equality. [numerals.jl](src/numerals.jl) and [primitive_signatures.jl](src/primitive_signatures.jl) support guarded primitive reductions.
 
 ## 4. Data Stores
 

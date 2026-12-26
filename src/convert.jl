@@ -343,7 +343,7 @@ function projectionprobe(e::ExportEnv, t::Value, s::Value)::Bool
     credit, itehead = e.probefuel, e.itehead
     stack, exprs = length(e.stack), length(e.exprstack)
     return @boundedprobe e min(e.fuel - 1, 512) min(credit - 1, 8) begin
-        e.itehead = (e.expensive || credit <= SMALL_CREDIT) ? e.ite[1] : Int32(0)
+        e.itehead = e.expensive ? e.ite[1] : Int32(0)
         try
             projectioncompare(e, t, s)
         catch err
@@ -503,10 +503,11 @@ function probeattemptbounded(e::ExportEnv, t::Value, s::Value)::Int
     return r
 end
 @noinline function probecompare(e::ExportEnv, t::Value, s::Value)::Int
-    stack, exprs = length(e.stack), length(e.exprstack)
+    stack, exprs, marks = length(e.stack), length(e.exprstack), selectormarks(e.selector)
     try
         return answer(@argseq(e, t, s))
     catch err
+        truncate!(e.selector, marks)
         truncate!(e.stack, stack)
         truncate!(e.exprstack, exprs)
         if !(err isa ProbeExhausted)

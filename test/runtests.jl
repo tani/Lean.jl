@@ -2215,7 +2215,7 @@ const ITE_THEOREMS = count(startswith("{\"thm\""), ITE_LINES)
 
 # Check every theorem of `x` beyond the fixture's own after the adaptive threshold
 # of an expensive declaration, as a declaration that ran for millions of steps.
-function expensiveverdict(x::Export, theorems = ITE_THEOREMS)
+function expensiveverdict(x::Export, theorems = ITE_THEOREMS; probing = true)
     seen = Ref(0)
     try
         K.readexport(IOBuffer(exporttext(x))) do env, kind, decl
@@ -2224,6 +2224,7 @@ function expensiveverdict(x::Export, theorems = ITE_THEOREMS)
             end
             K.startdeclaration!(env)
             K.enterexpensive!(env)
+            env.itecredit *= probing
             return K.checkconstant!(env, kind, decl)
         end
         return 0
@@ -2267,6 +2268,51 @@ end
 @testset "accessor projections ignore unrelated fields" begin
     @test accessorprojectioncase(false) == 0
     @test accessorprojectioncase(true) == 1
+end
+
+# The accessor `fun s => (fun x => x.1) s` applied to a pair of the axioms `a` and `b`.
+function redexprojectioncase(wrong)
+    lines = fixturelines("mutual-tree.ndjson")
+    names = lines[2:end]
+    x = Export(lines)
+    nat, prodname = econst!(x, nameid(names, "Nat")), nameid(names, "Prod")
+    prod = eapp!(x, econst!(x, prodname, [0, 0]), nat, nat)
+    a, b, accessor = (name!(x, "redexTest" * s) for s in ("A", "B", "Accessor"))
+    axiom!(x, a, nat)
+    axiom!(x, b, nat)
+    field = elam!(x, prod, eproj!(x, prodname, ebvar!(x, 0), 0))
+    def!(x, accessor, epi!(x, prod, nat), elam!(x, prod, eapp!(x, field, ebvar!(x, 0))))
+    pair = eapp!(x, econst!(x, nameid(names, "Prod", "mk"), [0, 0]), nat, nat, econst!(x, a), econst!(x, b))
+    pairtheorem!(x, nat, eapp!(x, econst!(x, accessor), pair), econst!(x, wrong ? b : a))
+    return expensiveverdict(x, count(startswith("{\"thm\""), lines))
+end
+
+@testset "accessor projections under a redex" begin
+    @test redexprojectioncase(false) == 0
+    @test redexprojectioncase(true) == 1
+end
+
+# A selected branch over the bound variable whose 40 levels each use the one below twice.
+function sharedbranchcase(wrong)
+    lines = fixturelines("mutual-tree.ndjson")
+    names = lines[2:end]
+    x = Export(lines)
+    nat = econst!(x, nameid(names, "Nat"))
+    h, f = name!(x, "sharedTestH"), name!(x, "sharedTestF")
+    axiom!(x, h, epi!(x, nat, epi!(x, nat, nat)))
+    levels(v) = foldl((d, _) -> eapp!(x, econst!(x, h), d, d), 1:40; init = v)
+    rec = econst!(x, nameid(names, "Nat", "rec"), [lsucc!(x, 0)])
+    step = elam!(x, nat, elam!(x, nat, levels(ebvar!(x, 2))))
+    body = eapp!(x, rec, elam!(x, nat, nat), enat!(x, 0), step, enat!(x, 1))
+    def!(x, f, epi!(x, nat, nat), elam!(x, nat, body))
+    pairtheorem!(x, nat, eapp!(x, econst!(x, f), enat!(x, 3)), levels(enat!(x, wrong ? 4 : 3)))
+    return expensiveverdict(x, count(startswith("{\"thm\""), lines))
+end
+
+@testset "selection keeps the memos of shared and recursive terms" begin
+    @test sharedbranchcase(false) == 0
+    @test sharedbranchcase(true) == 1
+    @test verdict(read(joinpath(@__DIR__, "fixtures", "regression-function-hypothesis.ndjson"), String)) == 0
 end
 
 # Axioms `P : Prop` and `Q : Bool -> Prop`, with `Q` holding at both Booleans; the Boolean type
@@ -2320,8 +2366,34 @@ end
     for (decided, proves) in ((true, true), (true, false), (false, false), (false, true))
         expected = decided == proves ? 0 : 1
         @test verdict(itecase(Export(ITE_LINES), names, decided, proves)) == expected
-        @test expensiveverdict(itecase(Export(ITE_LINES), names, decided, proves)) == expected
+        for probing in (true, false)
+            @test expensiveverdict(itecase(Export(ITE_LINES), names, decided, proves); probing) == expected
+        end
     end
+end
+
+# 40 nested levels whose two branches pass different arguments to the level below.
+function nesteditecase(proves)
+    x, names = Export(ITE_LINES), ITE_LINES[2:end]
+    bool, yes = econst!(x, nameid(names, "Bool")), econst!(x, nameid(names, "Bool", "true"))
+    P, Q, qt, qf = itedecls!(x, (nameid(names, "Bool", s...) for s in ((), ("true",), ("false",)))...)
+    prop, proof, f = econst!(x, P), name!(x, "itReflection"), name!(x, "itF")
+    axiom!(x, proof, eapp!(x, econst!(x, nameid(names, "Bool", "Reflects")), yes, prop))
+    axiom!(x, f, epi!(x, bool, epi!(x, bool, bool)))
+    inst = eapp!(x, econst!(x, nameid(names, "Decidable", "intro")), prop, yes, econst!(x, proof))
+    ite = eapp!(x, econst!(x, nameid(names, "ite"), [lsucc!(x, 0)]), bool, prop, inst)
+    level = elam!(x, bool, yes)
+    for _ in 1:40
+        branches = (eapp!(x, level, eapp!(x, econst!(x, f), ebvar!(x, 0), b)) for b in (yes, ebvar!(x, 0)))
+        level = elam!(x, bool, eapp!(x, ite, branches...))
+    end
+    thm!(x, name!(x, "itT"), eapp!(x, econst!(x, Q), eapp!(x, level, yes)), econst!(x, proves ? qt : qf))
+    return expensiveverdict(x; probing = false)
+end
+
+@testset "nested conditionals are pruned without credit" begin
+    @test nesteditecase(true) == 0
+    @test nesteditecase(false) == 1
 end
 
 @testset "a fake ite with the same name is neither registered nor shortcut" begin

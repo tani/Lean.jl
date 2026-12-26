@@ -5,10 +5,9 @@
 
 # Steps one declaration may take before the checker declines it.
 const DECLARATION_FUEL = 400_000_000
-# A declaration that takes more steps than this first tries shortcuts that cost cheap ones more than they save.
-const FIRST_STEPS = 2_000_000
-# Probes started with less credit than this use those shortcuts right away.
-const SMALL_CREDIT = FIRST_STEPS - 100_000
+# A declaration that takes more steps than this first tries shortcuts that cost cheap ones more than they save:
+# the probes of `iteinstanceprobe` and the selections of caseselect.jl.
+const FIRST_STEPS = 100_000
 # Bytes of values, environments and arguments kept across declarations. Mathlib then peaks near 12 GiB,
 # which leaves room on a machine with 16 GB.
 const STORE_BUDGET = 4096 << 20
@@ -42,10 +41,12 @@ function startdeclaration!(e::ExportEnv)
     e.fuel = FIRST_STEPS
     e.expensive = false
     e.itehead = 0
+    e.itecredit = ITE_CREDIT
     e.probefuel = -1
     e.depth = 0
     truncate!(e.stack, 0)
     truncate!(e.exprstack, 0)
+    truncate!(e.selector, (0, 0, 0))
     return nothing
 end
 function checkdecl!(e::ExportEnv, kind, data)

@@ -342,6 +342,29 @@ function growlists!(t::ListTable, lists::Vector{Vector{Int32}})
     return t.slots = slots
 end
 
+# Working storage of case selection, see caseselect.jl.
+# An operand is a positive value handle or a negative index into `thunks`. A scope is a nonnegative
+# environment handle or a negative index into `links`. Neither kind of index outlives its selection.
+struct Thunk
+    id::Int32
+    scope::Int32
+    sub::Int32
+    value::Value
+end
+struct ScopeLink
+    head::Int32
+    tail::Int32
+end
+struct Selector
+    thunks::Stack{Thunk}
+    links::Stack{ScopeLink}
+    # Pending operands, the next one on top.
+    operands::Stack{Int32}
+    # Operands needed before a constant selects, by name: -1 for never and 0 for unknown.
+    arities::Vector{Int32}
+end
+Selector() = Selector(Stack{Thunk}(), Stack{ScopeLink}(), Stack{Int32}(), Int32[])
+
 Base.@kwdef mutable struct ExportEnv
     renovation::Bool = false
     const nameids::ExportIDs = ExportIDs()
@@ -437,6 +460,7 @@ Base.@kwdef mutable struct ExportEnv
     # Checking state.
     const stack::Stack{Value} = Stack{Value}()
     const exprstack::Stack{Int32} = Stack{Int32}()
+    const selector::Selector = Selector()
     # The types of the open binders, outermost first.
     const scope::Memory{Value} = Memory{Value}(undef, SCOPE_LIMIT)
     depth::Int = 0
@@ -444,6 +468,8 @@ Base.@kwdef mutable struct ExportEnv
     # Set once a declaration has used up its first steps.
     expensive::Bool = false
     itehead::Int32 = 0
+    # Instance probes are skipped unless this is positive, see `iteinstanceprobe`.
+    itecredit::Int = 0
     probefuel::Int = -1
     # A second congruence probe may compare projection wrappers before their arguments.
     projectionretry::Bool = false

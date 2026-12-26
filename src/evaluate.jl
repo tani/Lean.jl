@@ -210,6 +210,12 @@ end
 # `ite α c h t f` of the validated prelude `ite` evaluates only the branch its instance selects,
 # when the instance reduces to a constructor within a small budget. NONE means evaluate normally.
 const ITE_PROBE = 128
+# In large `decide` proofs many probes fail, and the others cost more than they save. So a failure costs
+# credit, and a declaration without credit skips probes. A success earns some, and so does a skipped probe:
+# nested conditionals take exponential time if none is ever probed.
+const ITE_CREDIT = 1 << 13
+const ITE_FAILED = 128
+const ITE_CHOSEN = 4
 @noinline function evalite(e::ExportEnv, n::Node, env::Env, sub::Int32)::Value
     elsenode = n
     thennode = termnode(e, elsenode.a)
@@ -285,11 +291,15 @@ function iteinstance(e::ExportEnv, value::Value)::Value
 end
 function iteinstanceprobe(e::ExportEnv, value::Value)::Value
     key = PairKey(NONE, value)
-    if fetchflag(e.failures, key) >= 0
+    if e.itecredit <= 0
+        e.itecredit += 1
+        return NONE
+    elseif fetchflag(e.failures, key) >= 0
         return NONE
     end
     fuel = e.fuel
     result = boundedwhnf(e, value, ITE_PROBE; optional = true)
+    e.itecredit += isnone(result) ? -ITE_FAILED : ITE_CHOSEN
     if isnone(result) && fuel > ITE_PROBE
         storeflag!(e.failures, key, true)
     end
