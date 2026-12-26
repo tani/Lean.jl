@@ -568,7 +568,7 @@ spinetags(n::Int)::UInt32 = UInt32(KAPP) | (n % UInt32) << COUNT_SHIFT
     want = UInt64(spinetags(n)) | word(f) << 32
     t = e.interned
     i = UInt64(h) & t.mask
-    while true
+    return while true
         s = unsafe_load(slotptr(t, i))
         if iszero(s)
             return NONE, i

@@ -109,7 +109,7 @@ end
 # the intervening Pi closures. The caller's argument scope is kept separate.
 function followpis(e, p, n, x, i, base, env, sub, check)
     capture, inner = binderenv(e, p), bindersub(e, p)
-    while true
+    return while true
         tick!(e)
         capture = isclosed(n) ? EMPTY : pushenv(e, capture, x)
         dom = @evaluate(e, n.a, capture, inner)
