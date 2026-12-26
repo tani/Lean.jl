@@ -158,6 +158,24 @@ end
     end
     return true
 end
+# The same for whole environments, for expressions without an exact mask: the hash, and the comparison.
+@noinline function hashscope(e::ExportEnv, env::Env, h::UInt64)::UInt64
+    while !isempty(env)
+        x, y = load(EnvRec, envptr(e, env)).near
+        h = mix(mix(h, x), y)
+        env = envfar(e, env)
+    end
+    return h
+end
+@noinline function samescope(e::ExportEnv, a::Env, b::Env)::Bool
+    while a != b
+        if load(EnvRec, envptr(e, a)).near != load(EnvRec, envptr(e, b)).near
+            return false
+        end
+        a, b = envfar(e, a), envfar(e, b)
+    end
+    return true
+end
 # Whether the slots `ma` of `a` hold, in order, what the as many slots `mb` of `b` do.
 @inline function samevalues(e::ExportEnv, a::Env, ma::UInt64, b::Env, mb::UInt64)::Bool
     return ma == mb ? agree(e, a, b, ma) : samemoved(e, a, ma, b, mb)
@@ -189,7 +207,7 @@ end
     if isclosed(n)
         return h % UInt32
     end
-    return (exactmask(n) ? hashvalues(e, env, nodemask(e, id), h) : mix(h, word(env))) % UInt32
+    return (exactmask(n) ? hashvalues(e, env, nodemask(e, id), h) : hashscope(e, env, h)) % UInt32
 end
 # Whether closure `v` is the one that these parts describe.
 function sameclosure(e::ExportEnv, v::Value, tags::UInt32, id::Int32, env::Env, sub::Int32)::Bool
@@ -201,7 +219,7 @@ function sameclosure(e::ExportEnv, v::Value, tags::UInt32, id::Int32, env::Env, 
     if isclosed(n)
         return true
     end
-    return exactmask(n) ? samevalues(e, Env(r.c), nodemask(e, r.a), env, nodemask(e, id)) : Env(r.c) == env
+    return exactmask(n) ? samevalues(e, Env(r.c), nodemask(e, r.a), env, nodemask(e, id)) : samescope(e, Env(r.c), env)
 end
 @noinline function internclosure!(e::ExportEnv, tags::UInt32, id::Int32, env::Env, sub::Int32)::Value
     h = closurehash(e, tags, id, env, sub)

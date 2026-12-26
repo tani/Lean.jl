@@ -29,7 +29,7 @@ end
 # `x.hi` holds the value of the first variable the stored expression reads, or zero when its mask is not exact.
 @noinline function wideslow(e::ExportEnv, x::OpenSlot, id::Int32, env::Env)::Value
     if iszero(x.hi)
-        return NONE
+        return samescope(e, Env(x.lo % UInt32), env) ? Value(x.val) : NONE
     end
     m = nodemask(e, id)
     if word(envget(e, env, trailing_zeros(m) % Int32)) != x.hi

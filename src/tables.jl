@@ -116,45 +116,18 @@ end
     return nothing
 end
 
-# The next size of a table of handles. Every occupied slot is inserted again
-# when a table grows, so large ones skip the sizes in between; memory that is
-# never touched costs nothing.
-function grownsize(n::Int)
-    return n < 1 << 20 ? 8n : 4n
-end
-
-# Interned environments by head value and tail. A slot holds the handle; a
-# probe compares the record.
+# Recent environments by head value and tail. A probe compares the record. A vacant slot names the empty
+# environment, whose head is no value. An environment may be made again under another handle once its slot
+# is overwritten. That is cheaper than a probe of a table of them all, which mostly misses the CPU caches.
 @inline scopekey(v::Value, env::Env)::UInt64 = word(v) | word(env) << 32
 @inline function pushenv(e, env::Env, v::Value)::Env
-    t = e.scopes
-    i = scopehash(scopekey(v, env)) & t.mask
-    while true
-        x = Env(unsafe_load(slotptr(t, i)))
-        if isempty(x)
-            break
-        end
-        if envhead(e, x) == v && envtail(e, x) == env
-            return x
-        end
-        i = (i + 1) & t.mask
+    p = slotat(e.scopes, scopehash(scopekey(v, env)))
+    x = Env(unsafe_load(p))
+    if envhead(e, x) == v && envtail(e, x) == env
+        return x
     end
-    unsafe_store!(slotptr(t, i), (e.nenvs + Int32(1)) % UInt32)
+    unsafe_store!(p, (e.nenvs + Int32(1)) % UInt32)
     return newenv!(e, env, v)
-end
-# Insert the environments after handle `base` into a larger table.
-function growscopes!(e, base::Int32)
-    release!(e.scopes)
-    t = Table{UInt32}(grownsize(capacity(e.scopes)))
-    for n in (base + Int32(1)):e.nenvs
-        i = scopehash(scopekey(envhead(e, Env(n)), envtail(e, Env(n)))) & t.mask
-        while !iszero(unsafe_load(slotptr(t, i)))
-            i = (i + 1) & t.mask
-        end
-        unsafe_store!(slotptr(t, i), n % UInt32)
-    end
-    e.scopes = t
-    return nothing
 end
 
 # Interned values. A slot packs the hash of a value in its low half and the

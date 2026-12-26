@@ -227,7 +227,7 @@ end
 
 # Table sizes in slots. A durable store starts small and widens its caches once it has grown.
 const DURABLE_SIZES = (
-    values = 1 << 15, scopes = 1 << 15, open = 1 << 14, wideopen = 1 << 14,
+    values = 1 << 15, scopes = 1 << 13, open = 1 << 14, wideopen = 1 << 14,
     terms = 1 << 14, pairs = 1 << 14,
 )
 const WIDE_SIZES = (open = 1 << 23, wideopen = 1 << 22, terms = 1 << 21, pairs = 1 << 22)
@@ -240,9 +240,12 @@ const WIDENING_COUNT = 1 << 17
 const SHRINK_FACTOR = 8
 # Handles 1 and 2 are the sentinels.
 const SENTINELS = Int32(2)
-# The last handle that leaves room for another one, in the array and in the table that interns them.
+# The last handle that leaves room for another one in the array, and in the table that interns values.
+function handlelimit(base::Int32, space::Space, bytes::Int)::Int32
+    return base + Int32(space.usable ÷ bytes - SENTINELS - 1)
+end
 function handlelimit(base::Int32, space::Space, bytes::Int, table::Table)::Int32
-    return base + Int32(min(space.usable ÷ bytes - SENTINELS - 1, capacity(table) >> 1))
+    return min(handlelimit(base, space, bytes), base + Int32(capacity(table) >> 1))
 end
 # Store `i` of two in the shared arrays, counted from zero.
 function Store(arrays::NTuple{3, Space}, i::Int, sizes)
@@ -255,7 +258,7 @@ function Store(arrays::NTuple{3, Space}, i::Int, sizes)
     interned, scopes = Table{UInt64}(sizes.values), Table{UInt32}(sizes.scopes)
     return Store(
         base, base, handlelimit(base, recspace, REC_BYTES, interned),
-        base, handlelimit(base, envspace, ENV_BYTES, scopes),
+        base, handlelimit(base, envspace, ENV_BYTES),
         i * POOL_LIMIT, i * POOL_LIMIT + argspace.usable ÷ sizeof(Value), recspace, envspace, argspace,
         interned, scopes, Table{OpenSlot}(sizes.open), Table{OpenSlot}(sizes.wideopen),
         Table{ScopeSlot}(sizes.terms), Table{ScopeSlot}(sizes.terms),
@@ -475,11 +478,8 @@ end
 end
 @noinline function growenvs!(e::ExportEnv)
     used = Int(e.nenvs - e.base)
-    if 2 * (used + 1) > capacity(e.scopes)
-        growscopes!(e, e.base)
-    end
     ensure!(e.envspace, (used + 2 + SENTINELS) * ENV_BYTES)
-    e.envlimit = handlelimit(e.base, e.envspace, ENV_BYTES, e.scopes)
+    e.envlimit = handlelimit(e.base, e.envspace, ENV_BYTES)
     return nothing
 end
 # The first slot of the argument pool that belongs to the store in use.
@@ -499,17 +499,12 @@ function emptystore!(e::ExportEnv)
     empty!(e.bignats)
     return nothing
 end
-# Replace the tables of the store in use that outgrew their first sizes, so that later users do not clear them.
+# Replace the table of interned values if it outgrew its first size, so that later users do not clear it.
 function shrinktables!(e::ExportEnv, sizes)
     if capacity(e.interned) > SHRINK_FACTOR * sizes.values
         release!(e.interned)
         e.interned = Table{UInt64}(sizes.values)
         e.valuelimit = handlelimit(e.base, e.recspace, REC_BYTES, e.interned)
-    end
-    if capacity(e.scopes) > SHRINK_FACTOR * sizes.scopes
-        release!(e.scopes)
-        e.scopes = Table{UInt32}(sizes.scopes)
-        e.envlimit = handlelimit(e.base, e.envspace, ENV_BYTES, e.scopes)
     end
     return nothing
 end

@@ -2037,6 +2037,16 @@ end
     @test K.evaluate(e, body, K.pushenv(e, different(63), arg), K.IDSUB) != expected
     binder = addnode!(e, K.Lam, prop, body)
     @test K.evaluate(e, binder, base, K.IDSUB) != K.evaluate(e, binder, different(63), K.IDSUB)
+    # An environment that is made again gets another handle, and is still found by its contents.
+    K.clear!(e.scopes)
+    again = scope()
+    @test again != base
+    @test K.samescope(e, base, again)
+    @test all(i -> !K.samescope(e, base, different(i)), (0, 63, 64, 130))
+    @test !K.samescope(e, base, scope(; count = 130))
+    @test !K.samescope(e, base, K.EMPTY)
+    @test K.evaluate(e, binder, base, K.IDSUB) == K.evaluate(e, binder, again, K.IDSUB)
+    @test all(i -> K.evaluate(e, binder, base, K.IDSUB) != K.evaluate(e, binder, different(i), K.IDSUB), (63, 64, 128))
     # Exercise the open caches with a function at a slot beyond 63.
     arrow1 = addnode!(e, K.Pi, prop, prop)
     arrow2 = addnode!(e, K.Pi, prop, type)

@@ -29,7 +29,7 @@ function isnone(v::Value)
     return iszero(ordinal(v))
 end
 
-# An interned environment handle. Handle zero is the empty environment.
+# An environment handle. Handle zero is the empty environment.
 primitive type Env 32 end
 function Env(i::Integer)
     return reinterpret(Env, i % Int32)
@@ -107,7 +107,7 @@ const COUNT_LIMIT = (1 << 24) - 1
 end
 Rec(flags::Integer, a::Integer, b::Integer = 0) = Rec(flags % UInt32, a % Int32, b % Int32, Int32(0))
 
-# An interned environment: the values of its innermost four slots, then the
+# An environment: the values of its innermost four slots, then the
 # environments one to four slots further out. Past its end it reads as zeros,
 # like the empty environment. Expressions are closed where they enter the
 # checker and every binder crossed adds a slot, so an environment always has a
