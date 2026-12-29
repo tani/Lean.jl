@@ -207,7 +207,7 @@ end
     h = closurehash(e, tags, id, env, sub)
     t = e.interned
     i = UInt64(h) & t.mask
-    while true
+    return while true
         s = unsafe_load(slotptr(t, i))
         if iszero(s)
             scope = isclosed(termnode(e, id)) ? EMPTY : env
@@ -218,7 +218,6 @@ end
         end
         i = (i + 1) & t.mask
     end
-    return
 end
 # Whether a closure captures a value that can mention a free local.
 function capturesopen(e::ExportEnv, r::Rec)::Bool

@@ -203,7 +203,7 @@ function defeqbinder(e::ExportEnv, t::Value, s::Value)::Bool
 end
 
 function defeqbinders(e::ExportEnv, t::Value, s::Value)::Bool
-    while true
+    return while true
         rt, rs = rec(e, t), rec(e, s)
         if !(rt.kind == KBINDER && rs.kind == KBINDER && rt.pi == rs.pi)
             return @defeq(e, t, s)
@@ -218,7 +218,6 @@ function defeqbinders(e::ExportEnv, t::Value, s::Value)::Bool
         x = openbodies!(e, t, s, sd)
         t, s = enter(e, t, x), enter(e, s, x)
     end
-    return
 end
 # Whether two binders of one domain have the same body in scopes that agree on what it captures.
 function samebinderbodies(e::ExportEnv, rt::Rec, rs::Rec)::Bool

@@ -98,18 +98,10 @@ function sameclosed(e, a::Int32, b::Int32, budget)::Bool
     return false
 end
 
-function pushedenv(e, values)
-    env = EMPTY
-    for v in values
-        env = pushenv(e, env, v)
-    end
-    return env
-end
-
 # `C a₁ … aₙ` unfolds to `a₁` when `C` is defined as `λ x₁ … xₙ, x₁`, as `outParam` and `optParam` are.
 # The kernel drops such annotations from the binder types of a recursor.
 function unannotated(e, t::Int32)::Int32
-    while true
+    return while true
         head, first, count = t, Int32(0), 0
         while (n = termnode(e, head)).tag == App
             head, first, count = n.a, n.b, count + 1
@@ -119,7 +111,6 @@ function unannotated(e, t::Int32)::Int32
         end
         t = first
     end
-    return
 end
 
 function selectsfirst(e, id::Int32, count::Int)::Bool

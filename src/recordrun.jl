@@ -25,7 +25,7 @@ end
 
 # Values of an eight-digit (or nine-digit in wide mode) field word, keeping
 # the word loaded by `digitfields` when there is no ninth digit to split.
-@inline function fieldparts(w::UInt64, ptr::Ptr{UInt8}, n::Int, wide::Val{W}) where {W}
+@inline function fieldparts(w::UInt64, ptr::Ptr{UInt8}, n::Int, ::Val{W}) where {W}
     if W && n == 9
         return (load64(ptr + 1) & DIGIT_BITS), (Int(unsafe_load(ptr)) - 48) * 100_000_000
     end
