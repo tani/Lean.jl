@@ -485,7 +485,7 @@ end
 # Bind nested lambdas at once and evaluate only the innermost body.
 @inline function betarun(e::ExportEnv, f::Value, r::Rec, p::Ptr{Value}, last::Ptr{Value})
     env, sub, id = Env(r.c), bindersub(e, f), termnode(e, r.a).b
-    while true
+    return while true
         n = termnode(e, id)
         x = unsafe_load(p)
         p += sizeof(Value)
@@ -498,7 +498,6 @@ end
         end
         id = n.b
     end
-    return
 end
 # Apply `f` to the arguments of the spine `v`.
 applyspine(e::ExportEnv, f::Value, v::Value)::Value = apply(e, f, arguments(e, v))

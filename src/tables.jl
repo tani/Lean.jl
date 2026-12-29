@@ -81,7 +81,7 @@ Base.length(m::Memo) = m.count
 # The slot of the key, or the vacant one where it belongs.
 @inline function findslot(t::Table{ScopeSlot}, key::UInt64)::Ptr{ScopeSlot}
     i = scopehash(key) & t.mask
-    while true
+    return while true
         p = slotptr(t, i)
         x = unsafe_load(p)
         if x.key == key || iszero(x.val)
@@ -89,7 +89,6 @@ Base.length(m::Memo) = m.count
         end
         i = (i + 1) & t.mask
     end
-    return
 end
 # The payload stored under the key, or zero.
 @inline memoget(m::Memo, key::UInt64)::UInt64 = unsafe_load(findslot(m.table, key)).val
@@ -199,7 +198,7 @@ end
     h = mix(scopehash(w0), w1) % UInt32
     t = e.interned
     i = UInt64(h) & t.mask
-    while true
+    return while true
         s = unsafe_load(slotptr(t, i))
         if iszero(s)
             return addvalue!(e, i, h, r)
@@ -210,7 +209,6 @@ end
         end
         i = (i + 1) & t.mask
     end
-    return
 end
 # Whether a record has these fields, whatever is known about its openness.
 @inline function sameheader(p::Ptr{UInt8}, w0::UInt64, w1::UInt64)::Bool
