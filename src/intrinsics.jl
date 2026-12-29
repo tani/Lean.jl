@@ -3,7 +3,7 @@
 # Keep the fallback out of the small hash functions that inline crcstep.
 @noinline portablecrc(h, x) = ~Base._crc32c(htol(x), ~h)
 
-@static if isdefined(Base, Symbol("@cpu_supports"))
+@static if isdefinedglobal(Base, Symbol("@cpu_supports"))
     @inline function crcstep(h::UInt32, x::UInt32)::UInt32
         if Base.@cpu_supports x86_64 crc32
             return ccall("llvm.x86.sse42.crc32.32.32", llvmcall, UInt32, (UInt32, UInt32), h, x)
@@ -25,7 +25,7 @@ else
 end
 
 # Combine adjacent Int16 lanes as scale * high + low.
-@static if Sys.ARCH === :x86_64 && isdefined(Base, Symbol("@cpu_supports"))
+@static if Sys.ARCH === :x86_64 && isdefinedglobal(Base, Symbol("@cpu_supports"))
     @inline function decimalgroups(pairs, scale)
         weights = ntuple(i -> VecElement(Int16(isodd(i) ? scale : 1)), Val(8))
         return ccall(
@@ -122,14 +122,16 @@ define i64 @entry(i64 %0, i64 %1) #0 {
 }
 attributes #0 = { alwaysinline }
 """
-@static if Sys.ARCH === :aarch64 && isdefined(Base, Symbol("@cpu_supports"))
+# Apple CPUs lack this feature, and Julia 1.14.0-rc2 aborts in LLVM when it compiles the unused branch
+# into the package image ("Scalarization of scalable vectors is not supported").
+@static if Sys.ARCH === :aarch64 && !Sys.isapple() && isdefinedglobal(Base, Symbol("@cpu_supports"))
     @inline function extractbits(x::UInt64, m::UInt64)::UInt64
         if Base.@cpu_supports aarch64 "sve-bitperm"
             return Base.llvmcall((BEXT_IR, "entry"), UInt64, Tuple{UInt64, UInt64}, x, m)
         end
         return portableextract(x, m)
     end
-elseif isdefined(Base, Symbol("@cpu_supports"))
+elseif isdefinedglobal(Base, Symbol("@cpu_supports"))
     @inline function extractbits(x::UInt64, m::UInt64)::UInt64
         if Base.@cpu_supports x86_64 bmi2
             return ccall("llvm.pext.i64", llvmcall, UInt64, (UInt64, UInt64), x, m)
@@ -139,7 +141,7 @@ elseif isdefined(Base, Symbol("@cpu_supports"))
 else
     extractbits(x::UInt64, m::UInt64) = portableextract(x, m)
 end
-@static if isdefined(Base, Symbol("@cpu_supports"))
+@static if isdefinedglobal(Base, Symbol("@cpu_supports"))
     @inline function shufflebytes(x::Vec16, i::Vec16)::Vec16
         if Base.@cpu_supports x86_64 ssse3
             return ccall("llvm.x86.ssse3.pshuf.b.128", llvmcall, Vec16, (Vec16, Vec16), x, i)
